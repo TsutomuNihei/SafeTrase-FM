@@ -1,0 +1,18 @@
+{
+  "name": "safetrase-fm",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A private morning radio check-in for the SafeTrase wellbeing challenge.",
+  "engines": { "node": ">=22.9.0" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/local.mjs",
+    "dev": "npm start",
+    "test": "node --test tests/*.test.mjs",
+    "test:ui": "node tests/ui.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.58.2",
+    "qrcode-generator": "1.4.4"
+  }
+}

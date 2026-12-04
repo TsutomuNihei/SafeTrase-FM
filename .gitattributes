@@ -1,0 +1,7 @@
+* text=auto
+*.js text eol=lf
+*.mjs text eol=lf
+*.json text eol=lf
+*.cmd text eol=crlf
+*.wav binary
+*.png binary

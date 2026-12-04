@@ -1,0 +1,34 @@
+{
+  "intro": {
+    "text": "Hello, Sarah. You're listening to SafeTrase FM, your fictional neighborhood radio. Pull up a chair. We've got a little music, and a note from home.",
+    "seconds": 14.5
+  },
+  "places": {
+    "text": "Time for our places bulletin. This one's a fictional example, not a real alert. Today's sample notice is for Finch Lane Market on Tuesday morning. That's all from the market.",
+    "seconds": 14.14125
+  },
+  "mum": {
+    "text": "Morning darling, the lemon tree’s gone mad. I’m saving you a bag.",
+    "seconds": 5.329875
+  },
+  "breakfast": {
+    "text": "Did you manage some breakfast?",
+    "seconds": 2.08475
+  },
+  "checkin": {
+    "text": "How are you feeling today, Sarah? This check-in is private. Take your time.",
+    "seconds": 7.3988125
+  },
+  "breathe": {
+    "text": "If you'd like, settle in for a breath or two. Breathe in gently, and let it go in your own time. Or just listen to the music.",
+    "seconds": 44.0
+  },
+  "listener": {
+    "text": "Here's a tip from Jo, a fictional listener. I tuck a pencil into my recipe book, so I can put a little star beside the ones we loved. Thanks, Jo.",
+    "seconds": 14.0
+  },
+  "signoff": {
+    "text": "That's our little broadcast, Sarah. We'll leave you with our morning tune. Be informed. Not alarmed. Not alone.",
+    "seconds": 21.0
+  }
+}

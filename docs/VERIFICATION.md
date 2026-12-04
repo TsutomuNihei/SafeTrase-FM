@@ -1,0 +1,12 @@
+# Demo rehearsal · 5 December 2026
+
+Test environment: Windows PC, Node 24.12, local Node relay, two isolated Chromium storage contexts in a 390 × 844 phone viewport. Audio input was a simulated microphone. This is a software rehearsal, not user research or a test of a physical phone.
+
+- **Core story:** the family context uploaded and scheduled today’s postcard. The patient player selected its actual media and caption rather than the bundled sample. Sarah answered breakfast, chose a feeling, entered a note with carer assistance, recorded audio and reviewed it before saving. The family receiver still had no receipt until Sarah chose to send one.
+- **Privacy and persistence:** the family response contained only `day` inside its receipt. No free-text symptom, mood field or doctor-copy text appeared in the relay requests inspected by the test. The private voice note was playable after reload; the doctor copy could be changed and downloaded separately.
+- **Latency regression:** the original 25-second polling design took **23.86 s** in a rehearsal. With an active 1.5-second poll, a subsequent run observed the new receipt after **851 ms**. The first play was observed in the playing state **19 ms** after the click on warmed local Chromium. These are individual observations, not percentiles, time-to-audible-sound measurements or hosted/mobile guarantees.
+- **Fallbacks:** the no-key static mode completed both roles in one browser. The browser test played cached broadcast audio with the network disabled. Both timed voice turns produced reviewable recordings. Home and family views fit a 320 CSS-pixel-wide screen without horizontal overflow.
+- **Audio:** all eight bundled WAVs passed format, duration and signal checks; combined duration **122.455 seconds**, before answers and review. Original music needs no catalogue API.
+- **Relay:** 11 tests passed, including bearer roles, cross-session isolation, input validation, concurrent writes, quotas, expiry/revocation, static byte-range audio, mocked Groq requests and production Lua executed against disposable Redis 8.12.0. No live Groq call or Vercel deployment was performed.
+
+Before pitching: use the actual phone, browser, network and speaker you’ll use on stage. Confirm the real postcard plays at an audible volume, that Mum’s page is foregrounded, and that Sarah’s reviewed note is not visible there. If the venue network blocks peer devices, the same-device preview still demonstrates the privacy decision.
