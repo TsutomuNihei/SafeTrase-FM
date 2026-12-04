@@ -1,8 +1,9 @@
-"""Rebuild SafeTrase FM's original broadcast, offline, using Windows SAPI."""
+"""Render SafeTrase FM offline with installed Windows OneCore voices."""
 
 import argparse
 from array import array
 import base64
+from dataclasses import dataclass
 from functools import lru_cache
 import json
 import math
@@ -12,99 +13,79 @@ import subprocess
 import sys
 import tempfile
 import wave
-from xml.sax.saxutils import escape
 
 
 ROOT = Path(__file__).resolve().parents[1]
 DEST = ROOT / "public" / "audio"
 SR = 16000
-DAVID = "Microsoft David Desktop"
-ZIRA = "Microsoft Zira Desktop"
+CATHERINE = "MSTTS_V110_enAU_CatherineM"
+ZIRA = "MSTTS_V110_enUS_ZiraM"
 
-# Each segment supplies the visible transcript and the SSML; its number is the
-# pause *after* the segment, in milliseconds. TTS expansions don't leak into UI.
-# Track settings: voice, percentage rate change, lead-in, minimum length, lines.
+
+@dataclass(frozen=True)
+class Track:
+    text: str
+    lead: float = 0.08
+    tail: float = 0.12
+    voice: str = CATHERINE
+
+
+# Let the voice phrase a complete thought. Music cues are relative to the
+# actual performance; the two questions hand straight back to the player.
 PROGRAM = {
-    "intro": (DAVID, -4, 1.48, 14.5, [
-        ("Hello, Sarah.", 190),
-        ("You're listening to SafeTrase FM, your fictional neighborhood radio.", 230),
-        ("Pull up a chair. We've got a little music, and a note from home.", 0),
-    ]),
-    "places": (DAVID, -3, 0.47, 14.0, [
-        ("Time for our places bulletin.", 180),
-        ("This one's a fictional example, not a real alert.", 210),
-        ("Today's sample notice is for Finch Lane Market on Tuesday morning.", 130),
-        ("That's all from the market.", 0),
-    ]),
-    "mum": (ZIRA, -4, 0.17, 0, [
-        ("Morning darling, the lemon tree’s gone mad.", 140),
-        ("I’m saving you a bag.", 0),
-    ]),
-    "breakfast": (DAVID, -5, 0.12, 0, [
-        ("Did you manage some breakfast?", 0),
-    ]),
-    "checkin": (DAVID, -6, 0.17, 0, [
-        ("How are you feeling today, Sarah?", 280),
-        ("This check-in is private. Take your time.", 0),
-    ]),
-    "breathe": (DAVID, -8, 0.88, 44.0, [
-        ("If you'd like, settle in for a breath or two.", 330),
-        ("Breathe in gently, and let it go in your own time.", 400),
-        ("Or just listen to the music.", 0),
-    ]),
-    "listener": (DAVID, -2, 0.50, 14.0, [
-        ("Here's a tip from Jo, a fictional listener.", 210),
-        ("I tuck a pencil into my recipe book, so I can put a little star beside the ones we loved.", 230),
-        ("Thanks, Jo.", 0),
-    ]),
-    "signoff": (DAVID, -5, 0.48, 21.0, [
-        ("That's our little broadcast, Sarah.", 150),
-        ("We'll leave you with our morning tune.", 240),
-        ("Be informed.", 150),
-        ("Not alarmed.", 190),
-        ("Not alone.", 0),
-    ]),
+    "intro": Track("Morning, Sarah. Here’s your show.", lead=0.46, tail=0.65),
+    "places": Track("Sample bulletin: Finch Lane Market opens on Tuesday.", lead=0.21, tail=0.40),
+    "mum": Track("Morning darling, the lemon tree’s gone mad. I’m saving you a bag.", voice=ZIRA),
+    "breakfast": Track("Had breakfast?"),
+    "checkin": Track("How are you feeling?"),
+    "breathe": Track("Take a breath, if you like.", lead=0.42, tail=34.0),
+    "listener": Track("A sample tip from Jo: put a star beside your favourite recipes.", lead=0.23, tail=0.45),
+    "signoff": Track("Be informed. Not alarmed. Not alone.", lead=0.25, tail=36.0),
 }
-
-
-def transcript(key):
-    return " ".join(line for line, _ in PROGRAM[key][4])
-
-
-def ssml(key):
-    voice, rate, _, _, lines = PROGRAM[key]
-    parts = []
-    for line, pause in lines:
-        # A local, phonetic reading for the invented station name.
-        parts.append(escape(line).replace("SafeTrase FM", "Safe Trace F M"))
-        if pause:
-            parts.append(f'<break time="{pause}ms"/> ')
-    return (f'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" '
-            f'xml:lang="en-US"><voice name="{voice}"><prosody rate="{rate:+d}%">'
-            + "".join(parts) + "</prosody></voice></speak>")
 
 
 SAPI = r"""
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Speech
+$ProgressPreference = 'SilentlyContinue'
 $dir = $env:SAFETRASE_AUDIO_TMP
 $list = Get-Content -Raw -Encoding UTF8 (Join-Path $dir 'prompts.json') | ConvertFrom-Json
-$fmt = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(
-    16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen,
-    [System.Speech.AudioFormat.AudioChannel]::Mono)
+$prefix = 'HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Speech_OneCore\Voices\Tokens\'
 foreach ($p in $list) {
-    $speaker = New-Object System.Speech.Synthesis.SpeechSynthesizer
+    $speaker = New-Object -ComObject SAPI.SpVoice
+    $token = New-Object -ComObject SAPI.SpObjectToken
+    $id = $prefix + $p.voice
+    $token.SetId($id, '', $false) # Open this installed token; never create one.
+    $speaker.Voice = $token
+    if ($speaker.Voice.Id -ne $id) { throw "Voice mismatch: expected $id" }
+    Write-Output ($p.key + ': ' + $speaker.Voice.GetDescription())
+    $stream = New-Object -ComObject SAPI.SpFileStream
+    $fmt = New-Object -ComObject SAPI.SpAudioFormat
+    $fmt.Type = 18 # SAFT16kHz16BitMono
+    $stream.Format = $fmt
+    $stream.Open((Join-Path $dir ($p.key + '.wav')), 3, $false)
     try {
-        $speaker.SelectVoice($p.voice)
-        $speaker.SetOutputToWaveFile((Join-Path $dir ($p.key + '.wav')), $fmt)
-        $speaker.SpeakSsml($p.ssml)
-    } finally { $speaker.Dispose() }
+        $speaker.AllowAudioOutputFormatChangesOnNextSet = $false
+        $speaker.AudioOutputStream = $stream
+        $null = $speaker.Speak($p.text, 16) # SVSFIsNotXML, synchronous
+    } finally { $stream.Close() }
 }
 """
 
 
-def synthesize(directory):
-    prompts = [dict(key=k, voice=p[0], ssml=ssml(k)) for k, p in PROGRAM.items()]
+def synthesize(directory, takes=None):
+    # A recorded performance can replace any presenter line, without changing
+    # captions, cue timing or the mix. Never use these takes for Mum's postcard.
+    prompts = []
+    for key, track in PROGRAM.items():
+        path = takes / f"{key}.wav" if takes and key != "mum" else None
+        if path and path.is_file():
+            samples = decode(path)
+            if len(samples) > SR * 30 or not any(abs(n) > 700 for n in samples):
+                raise ValueError(f"{path}: expected an audible spoken take under 30 seconds")
+            (directory / f"{key}.wav").write_bytes(path.read_bytes())
+            print(f"{key}: recorded presenter take", flush=True)
+        else:
+            prompts.append(dict(key=key, voice=track.voice, text=track.text))
     (directory / "prompts.json").write_text(json.dumps(prompts), encoding="utf-8")
     env = dict(os.environ, SAFETRASE_AUDIO_TMP=str(directory))
     subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand",
@@ -251,12 +232,11 @@ def music(key, length):
 
 
 def render(key, directory):
-    voice, _, lead, minimum, _ = PROGRAM[key]
-    speech = voice_stem(directory / (key+".wav"), voice == ZIRA)
-    start = round(lead*SR)
+    track = PROGRAM[key]
+    speech = voice_stem(directory / (key+".wav"), track.voice == ZIRA)
+    start = round(track.lead*SR)
     end = start + len(speech)
-    tail = 0.28 if key in ("mum", "breakfast", "checkin") else 0.90
-    length = max(minimum, end/SR + tail)
+    length = end/SR + track.tail
     bed = music(key, length)
     output = array("h")
     for i, dry in enumerate(bed):
@@ -265,7 +245,7 @@ def render(key, directory):
         # the foreground melody after the host stops, with no pumping on words.
         wet = dry + (0.15 * bed[i-1053] if i >= 1053 else 0)
         wet += 0.085 * bed[i-1981] if i >= 1981 else 0
-        before = max(0, min(1, (lead-t)/0.34))
+        before = max(0, min(1, (track.lead-t)/0.34))
         after = max(0, min(1, (t-end/SR)/1.20))
         duck = 0.29 + 0.71 * max(before, after)
         fade = min(1.0, t/0.04, (len(bed)-1-i)/(SR*1.22))
@@ -277,63 +257,72 @@ def render(key, directory):
     with wave.open(str(path), "wb") as target:
         target.setparams((1, 2, SR, 0, "NONE", "not compressed"))
         target.writeframes(output.tobytes())
-    return dict(text=transcript(key), seconds=len(output)/SR)
+    return dict(text=track.text, seconds=len(output)/SR)
 
 
 def verify(directory):
     metadata = json.loads((directory / "tracks.json").read_text(encoding="utf-8"))
-    if set(metadata) != PROGRAM.keys():
-        raise ValueError("Manifest keys do not match the broadcast")
-    total = 0
+    if list(metadata) != list(PROGRAM):
+        raise ValueError("Manifest keys or order do not match the broadcast")
+    if {p.stem for p in directory.glob("*.wav")} != PROGRAM.keys():
+        raise ValueError("WAV set does not match the broadcast")
+    total_frames = 0
     for key in PROGRAM:
         path = directory / (key+".wav")
         samples = decode(path)
         secs = len(samples)/SR
         peak = max(map(abs, samples))/32768
-        if metadata[key] != dict(text=transcript(key), seconds=secs):
+        if metadata[key] != dict(text=PROGRAM[key].text, seconds=secs):
             raise ValueError(f"{key}: manifest does not describe the rendered file")
         if not (0.10 < peak < 0.97):
             raise ValueError(f"{key}: unexpected peak level {peak:.3f}")
         if path.stat().st_size != 44 + 2*len(samples):
             raise ValueError(f"{key}: output size does not match canonical PCM payload")
         if key in ("breathe", "signoff"):
-            phrase = samples[-4*SR:-2*SR]
+            phrase = samples[-2*SR:-SR]
             rms = math.sqrt(sum(n*n for n in phrase)/len(phrase))
             if rms < 200:
                 raise ValueError(f"{key}: expected an audible instrumental outro")
-        print(f"{key:10s} {secs:7.3f} s  {path.stat().st_size:9,d} B  "
+        if key in ("breakfast", "checkin"):
+            silence = next(i for i, n in enumerate(reversed(samples)) if abs(n) > 85)
+            if silence > SR*0.35:
+                raise ValueError(f"{key}: response prompt contains a baked-in wait")
+        print(f"{key:10s} {str(secs):>10s} s  {path.stat().st_size:9,d} B  "
               f"peak {20*math.log10(peak):5.1f} dBFS")
-        total += secs
-    if not 110 <= total <= 133:
-        raise ValueError(f"Unexpected broadcast length: {total:.3f} s")
-    print(f"Total: {total:.3f} seconds")
+        total_frames += len(samples)
+    print(f"Total: {total_frames/SR} seconds")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--verify", action="store_true", help="decode and check the existing assets")
+    parser.add_argument("--host-takes", type=Path, help="optional folder of presenter recordings, e.g. intro.wav (mono 16 kHz, 16-bit PCM)")
+    parser.add_argument("--output", type=Path, default=DEST, help="output or verification directory (default: public/audio)")
     args = parser.parse_args()
     if args.verify:
-        verify(DEST)
+        verify(args.output)
         return
     with tempfile.TemporaryDirectory(prefix="safetrase-fm-") as tmp:
         directory = Path(tmp)
         mix = directory / "mix"
         mix.mkdir()
-        synthesize(directory)
+        if args.host_takes and (not args.host_takes.is_dir() or not any(
+                (args.host_takes / f"{k}.wav").is_file() for k in PROGRAM if k != "mum")):
+            parser.error("--host-takes must contain at least one named presenter WAV")
+        synthesize(directory, args.host_takes)
         manifest = {k: render(k, directory) for k in PROGRAM}
-        (mix / "tracks.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False)+"\n",
-                                         encoding="utf-8")
+        (mix / "tracks.json").write_bytes(
+            (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
         verify(mix)
-        DEST.mkdir(parents=True, exist_ok=True)
+        args.output.mkdir(parents=True, exist_ok=True)
         for name in [k+".wav" for k in PROGRAM] + ["tracks.json"]:
             # Stage on the destination volume so each file replacement is atomic.
-            with tempfile.NamedTemporaryFile(dir=DEST, delete=False) as stage:
+            with tempfile.NamedTemporaryFile(dir=args.output, delete=False) as stage:
                 staged = Path(stage.name)
                 try:
                     stage.write((mix / name).read_bytes())
                     stage.close()
-                    os.replace(staged, DEST / name)
+                    os.replace(staged, args.output / name)
                 finally:
                     stage.close()
                     staged.unlink(missing_ok=True)

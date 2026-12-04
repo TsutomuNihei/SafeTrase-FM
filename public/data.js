@@ -2,9 +2,19 @@
 // separate APIs: a family receiver can never query a patient's database remotely.
 export const esc = (s='') => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function dayKey(date=new Date()) {
-  return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+  return [String(date.getFullYear()).padStart(4,'0'),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
 }
-export const prettyDay = day => new Date(`${day}T12:00:00`).toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long'});
+// A calendar key belongs to a day, not an instant in the viewer's time zone.
+export function isDayKey(day) {
+  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || day.startsWith('0000')) return false;
+  const date = new Date(`${day}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0,10) === day;
+}
+export function prettyDay(day) {
+  if (!isDayKey(day)) return 'Date unavailable';
+  const [year,month,date] = day.split('-');
+  return `${date}/${month}/${year}`;
+}
 let dbPromise;
 function db() {
   return dbPromise ??= new Promise((resolve,reject)=>{
@@ -25,6 +35,16 @@ export const get=(s,k)=>operation(s,'readonly',o=>o.get(k));
 export const put=(s,k,v)=>operation(s,'readwrite',o=>o.put(v,k));
 export const del=(s,k)=>operation(s,'readwrite',o=>o.delete(k));
 export const all=s=>operation(s,'readonly',o=>o.getAll());
+// A daily reminder needs dates, not a second in-memory copy of every voice note.
+export async function diaryDates(){
+  const d=await db();
+  return new Promise((resolve,reject)=>{
+    const tx=d.transaction('diary'),rows=[],cursor=tx.objectStore('diary').openCursor();
+    cursor.onsuccess=()=>{const c=cursor.result;if(c){const {day,savedAt}=c.value;rows.push({day,savedAt});c.continue();}};
+    tx.oncomplete=()=>resolve(rows);
+    tx.onabort=tx.onerror=()=>reject(new Error('Diary dates are unavailable.'));
+  });
+}
 export async function api(op,payload={}) {
   const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),op==='transcribe'?20000:8000);
   try {
@@ -53,7 +73,7 @@ export function fileData(file){return new Promise((resolve,reject)=>{const reade
 export function doctorText(e) {
   return [`SafeTrase FM · Personal note`, prettyDay(e.day), e.carer?'Entered with a carer':'Entered by Sarah',
     e.breakfast && `Breakfast question: ${e.breakfast}`,e.mood && `Feeling: ${e.mood}`,
-    e.note && `My words: ${e.note}`, (e.voice || e.breakfastVoice) && 'A private audio recording exists on this device. Audio is not included in this text.',
+    e.note && `My words: ${e.note}`, (e.voice || e.breakfastVoice) && 'Audio is saved on this device and is not included in this copy.',
     !e.note&&!e.mood&&!e.voice&&!e.breakfast&&!e.breakfastVoice && 'Checked in without adding details.'
   ].filter(Boolean).join('\n');
 }

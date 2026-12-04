@@ -11,14 +11,23 @@ The local server also provides `GET /api/lan` to loopback clients only. It retur
 
 - `{op:"capabilities"}` → `{pairing,transcription}` (booleans).
 - `{op:"create"}` → `{patientToken,familyToken}`. Each role gets a separate 256-bit random secret. The database stores SHA-256 digests, not usable tokens.
-- `{op:"status",token}` → `{receipt:null|{day},clips:[{id,day,caption}]}`. Either role. Days are real `YYYY-MM-DD` dates. Clips are newest date first; no audio is returned.
+- `{op:"status",token}` → `{receipt:null|{day},clips:[{id,day,caption}]}`. Either role. Days are real `YYYY-MM-DD` dates. Clips are newest date first; no audio is returned. **Only when a callback is due**, this response also includes `callback:{phone}`. When off or not due the field is absent, not `null`.
+- `{op:"getCallback",token}` → `{rule:null}` or `{rule:{days,phone}}`. Patient only. New and pre-existing pairings start with no rule.
+- `{op:"setCallback",token,rule:{days,phone},zone:"Australia/Sydney"}` → `{ok:true}`. Patient only, on explicit opt-in. `days` is an integer 1–14; `zone` is a named IANA time zone (e.g. the patient's `Intl.DateTimeFormat().resolvedOptions().timeZone`). Omit `phone` or use `""` for a prompt without a dial target. Full local or international numbers take 7–15 digits; spaces, parentheses, periods and hyphens are stripped and international `00` becomes `+`. Short codes are rejected. Send `{op:"setCallback",token,rule:null}` to disable and erase the saved number, zone and opt-in baseline.
 - `{op:"receipt",token,day}` → `{ok:true}`. Patient only. A late retry cannot move the latest receipt backwards. No diary contents are accepted into storage.
 - `{op:"putClip",token,day,caption,dataUrl}` → `{ok:true,id}`. Family only. A second clip on the same day replaces it, invalidating its old ID. Captions are trimmed, max 240 UTF-16 code units.
 - `{op:"clip",token,id}` → `{id,day,caption,dataUrl}`. Either role within the same pairing. IDs are opaque.
-- `{op:"revoke",token}` → `{ok:true}`. Patient only. Deletes this pairing, all clips and the receipt; both tokens immediately cease to work for subsequent requests.
+- `{op:"revoke",token}` → `{ok:true}`. Patient only. Deletes this pairing, its callback settings, all clips and the receipt; both tokens immediately cease to work for subsequent requests.
 - `{op:"transcribe",token,dataUrl}` → `{text}`. Patient only, configured and explicitly requested. Streams no transcript or diary to the family. Forwards only the provided audio to Groq (`whisper-large-v3-turbo`); neither the audio nor the result is written to the relay store. The app does not control provider retention.
 
 Errors are JSON `{error:"..."}`: 400 invalid input, 401 invalid/expired/revoked token, 403 wrong role/origin, 404 missing clip, 405 wrong method, 409 clip-date limit, 413 too large, 415 wrong request type, 422 undecodable transcription, 429 rate/quota, 502/503/504 unavailable upstream, capacity or timeout. Responses are `no-store`; the application does not log requests, tokens, audio or transcripts.
+
+## When a callback is due
+Only send the rule if the patient selects family callbacks. Private care plans, medical notes and private check-ins are not relay inputs. The server never dials, contacts anyone or schedules a notification. Opening or refreshing family status evaluates the rule; the patient does not have to open the app again.
+
+The server counts consecutive **completed local dates** without a shared check-in receipt. The opt-in date counts once it ends; today doesn't count. For example, with a two-day rule enabled on Monday and no receipts, the prompt first appears at the start of Wednesday. A shared receipt for Wednesday clears it immediately; the earliest next prompt is Saturday. Receipt dates are the shared `day`, not the time of upload. A latest receipt ahead of the rule zone's local date suppresses the prompt until that date passes. DST and skipped dates are handled in the saved zone, never using the family device's clock or a fixed 24-hour duration.
+
+Editing the number or threshold doesn't restart the clock. Changing zone interprets the original opt-in instant in the new zone. Disabling and then enabling starts a fresh baseline. The family never receives the rule, opt-in date, zone, threshold or a phone number before a prompt is due. New status reads see settings, receipt and clips from one consistent snapshot; disabling and revoking do not leave separate callback keys behind.
 
 ## Limits
 - Fixed 30-day pairing lifetime from creation, not sliding; one clip per date, up to 31 distinct dates. At the limit an existing date can still be replaced. Receipt and clip mutations are serialized locally or run as atomic Redis scripts. All fields in a hosted pairing share a single expiring hash.

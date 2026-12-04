@@ -12,6 +12,45 @@ function day(value) {
   return value;
 }
 
+function fields(obj, allowed) {
+  if (Object.keys(obj).some(k => !allowed.includes(k))) bad('Unexpected field.');
+}
+
+function timeZone(zone) {
+  // Recent Intl versions also accept numeric offsets, which are not named
+  // zones and cannot follow future changes to local calendar boundaries.
+  if (typeof zone !== 'string' || zone.length > 128 || !/^[A-Za-z][A-Za-z0-9_+./-]*$/.test(zone)) {
+    bad('Use a valid IANA time zone.');
+  }
+  try { return new Intl.DateTimeFormat('en', { timeZone: zone }).resolvedOptions().timeZone; }
+  catch { bad('Use a valid IANA time zone.'); }
+}
+
+function callbackPhone(value = '') {
+  if (typeof value !== 'string' || value.length > 64) bad('Invalid callback number.');
+  const text = value.trim();
+  if (!text) return '';
+  if (!/^\+?[\d ()\-.]+$/.test(text)) bad('Invalid callback number.');
+  const number = text.replace(/[ ()\-.]/g, '').replace(/^00/, '+');
+  if (!/^(?:\+[1-9]\d{6,14}|\d{7,15})$/.test(number) || /^\+?(\d)\1+$/.test(number)) {
+    bad('Use a full callback number, not a short code.');
+  }
+  return number;
+}
+
+function callbackRule(body) {
+  fields(body, ['op', 'token', 'rule', 'zone']);
+  if (body.rule === null) {
+    if (Object.hasOwn(body, 'zone')) timeZone(body.zone);
+    return null;
+  }
+  const r = body.rule;
+  if (!r || typeof r !== 'object' || Array.isArray(r)) bad('Expected a callback rule or null.');
+  fields(r, ['days', 'phone']);
+  if (!Number.isInteger(r.days) || r.days < 1 || r.days > 14) bad('Callback days must be an integer from 1 to 14.');
+  return { days: r.days, phone: callbackPhone(r.phone), zone: timeZone(body.zone) };
+}
+
 function audio(value) {
   if (typeof value !== 'string') bad('An audio data URL is required.');
   if (value.length > 4 * Math.ceil(MAX_AUDIO / 3) + 128) throw new ApiError(413, 'Audio exceeds 700 KiB.');
@@ -103,10 +142,11 @@ async function groqText(key, { mime, base64 }, fetchImpl) {
   }
 }
 
-export function makeHandler({ store = null, groqKey = '', hosted = false, clock = Date.now, fetchImpl = fetch } = {}) {
+export function makeHandler({ store = null, groqKey = '', hosted = false, clock = store?.clock ?? Date.now, fetchImpl = fetch } = {}) {
   const admit = makeLimiter(clock);
   let activeTranscriptions = 0;
-  const roles = new Map([['status', null], ['clip', null], ['receipt', 'p'], ['revoke', 'p'], ['putClip', 'f'], ['transcribe', 'p']]);
+  const roles = new Map([['status', null], ['clip', null], ['receipt', 'p'], ['revoke', 'p'],
+    ['putClip', 'f'], ['transcribe', 'p'], ['getCallback', 'p'], ['setCallback', 'p']]);
   return async function handler(req, res) {
     res.setHeader('content-type', 'application/json; charset=utf-8');
     res.setHeader('cache-control', 'no-store');
@@ -143,8 +183,20 @@ export function makeHandler({ store = null, groqKey = '', hosted = false, clock 
           result = { patientToken: caps.patientToken, familyToken: caps.familyToken };
         } else {
           const auth = authenticate(body.token, roles.get(op));
-          if (op === 'receipt') result = await store.run(auth, op, { day: day(body.day) });
-          if (op === 'status' || op === 'revoke') result = await store.run(auth, op);
+          if (op === 'receipt') {
+            fields(body, ['op', 'token', 'day']);
+            result = await store.run(auth, op, { day: day(body.day) });
+          }
+          if (op === 'status') {
+            fields(body, ['op', 'token']);
+            result = await store.run(auth, op, { now: clock() });
+          }
+          if (op === 'revoke') result = await store.run(auth, op);
+          if (op === 'getCallback') {
+            fields(body, ['op', 'token']);
+            result = await store.run(auth, op);
+          }
+          if (op === 'setCallback') result = await store.run(auth, op, { rule: callbackRule(body), now: clock() });
           if (op === 'clip') {
             if (typeof body.id !== 'string' || !/^[a-f0-9]{32}$/.test(body.id)) bad('Invalid clip ID.');
             result = await store.run(auth, op, { id: body.id });

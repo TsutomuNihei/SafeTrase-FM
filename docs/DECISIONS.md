@@ -6,7 +6,7 @@ The strongest demo is not “AI plays eight things”; it is **one family conver
 
 1. **Few reasons to open the existing alerts app → a familiar morning voice.** Use a reusable episode shell and Mum’s dated postcard. Let her record ahead. Test whether that actually improves return visits; do not claim retention from a hackathon demo.
 2. **Low energy → fork the entrance, not the product.** Press Play when the show is welcome. “Just check in” writes a private entry in one tap and leaves sharing optional. No streaks, guilt or mandatory questions.
-3. **A truthful answer → private review → two separate exits.** A doctor copy is selected, reviewed and exported by Sarah. Mum receives at most a dated check mark. Never equate “checked in” with “clinically okay”.
+3. **A truthful answer → private review → two separate exits.** Sarah chooses and reviews a doctor copy. By default family gets only the dated receipt she sends. Sarah can separately ask for a callback after a gap in shared receipts; this never reads her private answers. “Checked in” doesn’t mean “clinically okay”.
 4. **Tired hands or speech difficulty → several input paths.** Timed spoken turns, typed notes, big choices and a named carer-assisted mode. No cloud transcription is required to listen back to a voice note.
 5. **Cost and latency → reuse audio; compute only on request.** A model is an optional transcriber, not the presenter or an interpreter of symptoms. One fictional listener tip demonstrates the community slot without creating a moderation queue.
 

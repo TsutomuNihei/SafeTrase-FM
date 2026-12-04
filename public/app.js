@@ -2,11 +2,16 @@ import {api,audioData,dayKey,del,esc,get,prettyDay,previewApi,put} from './data.
 import {blankDraft,mountEpisode} from './episode.js';
 import {mountDiary} from './diary.js';
 import {mountFamily} from './family.js';
+import {mountCare,mountDue} from './care.js';
+import {mountSound} from './sound.js';
+import {showWelcome} from './welcome.js';
+import {familyCallbackView,mountCallback} from './callback.js';
 
 const root=document.querySelector('#main'), nav=document.querySelector('#nav'), toast=document.querySelector('#toast');
 let page='',cleanup=()=>{},generation=0,toastTimer,creating=null;
 function notify(s){clearTimeout(toastTimer);toast.textContent=s;toastTimer=setTimeout(()=>toast.textContent='',4000);}
 const receiver=new URLSearchParams(location.hash.slice(1)).get('family');
+const familyView=receiver!==null;
 const ctx={
   go,notify,tracks:{},caps:{pairing:false,transcription:false},session:null,player:new Audio(),draft:blankDraft(),
   didSave(){ctx.draft=blankDraft();},
@@ -25,42 +30,56 @@ const ctx={
     const c=clip&&await api('clip',{token:s.patientToken,id:clip.id});return audioData(c?.dataUrl)?c:null;
   }
 };
-ctx.player.preload='auto';ctx.player.src='/audio/intro.wav';
-const sessionReady=receiver?Promise.resolve():get('settings','pair').then(s=>ctx.session=s||null).catch(e=>notify(e.message));
+if(!familyView){ctx.player.preload='auto';ctx.player.src='/audio/intro.wav';}
+mountSound(document.querySelector('#sound'),familyView?null:ctx.player,familyView?'family':'station');
+const sessionReady=familyView?Promise.resolve():get('settings','pair').then(s=>ctx.session=s||null).catch(e=>notify(e.message));
 const capReady=api('capabilities').then(c=>Object.assign(ctx.caps,c)).catch(()=>{});
-fetch('/audio/tracks.json').then(r=>r.json()).then(t=>ctx.tracks=t).catch(()=>{});
-const tags=[['home','On air'],['diary','Diary'],['pair','Family']];
+ctx.tracksReady=familyView?Promise.resolve():fetch('/audio/tracks.json').then(r=>r.json()).then(t=>ctx.tracks=t).catch(()=>{});
+const tags=[['home','On air'],['pair','Family'],['diary','Diary'],['settings','Settings']];
 function go(next,options={}){
-  if(receiver)next='receiver';
+  if(familyView)next='receiver';
   cleanup();cleanup=()=>{};page=next;const v=++generation;
-  nav.innerHTML=receiver?'<span class="badge">Family station</span>':tags.map(([p,s])=>`<button data-page="${p}" ${p===next||p==='home'&&next==='episode'||p==='pair'&&next==='preview'?'aria-current="page"':''}>${s}</button>`).join('');
+  nav.innerHTML=familyView||next==='preview'?'<span class="badge">Family station</span>':tags.map(([p,s])=>`<button data-page="${p}" ${p===next||p==='home'&&next==='episode'?'aria-current="page"':''}>${s}</button>`).join('');
   nav.querySelectorAll('button').forEach(b=>b.onclick=()=>go(b.dataset.page));
   root.replaceChildren();if(v>1){window.scrollTo(0,0);root.focus({preventScroll:true});}
-  if(next==='home')home();
+  if(next==='home')cleanup=home();
   if(next==='episode')cleanup=mountEpisode(root,ctx,options);
   if(next==='diary')cleanup=mountDiary(root,ctx);
+  if(next==='settings'){
+    const privatePlan=document.createElement('div'),sharedReminder=document.createElement('div');
+    root.append(privatePlan,sharedReminder);
+    const stopCare=mountCare(privatePlan,{notify,showGuide:()=>showWelcome()});
+    const stopReminder=mountCallback(sharedReminder,ctx,sessionReady);
+    cleanup=()=>{stopCare();stopReminder();};
+  }
   if(next==='pair')void pairing(v);
   if(next==='receiver'||next==='preview'){
     const real=next==='receiver'||!!ctx.session;
     if(next==='preview'){
       const b=document.createElement('button');b.className='btn';b.style.marginTop='18px';b.textContent='← Back to Sarah’s station';b.onclick=()=>go('pair');root.append(b);
     }
-    const host=document.createElement('div');root.append(host);
-    cleanup=mountFamily(host,{token:receiver||ctx.session?.familyToken||'preview',api:real?api:previewApi,local:!real,notify});
+    const reminder=document.createElement('aside'),host=document.createElement('div');root.append(reminder,host);
+    const updateCallback=familyCallbackView(reminder);
+    const roomApi=async(op,payload)=>{
+      try{const res=await (real?api:previewApi)(op,payload);if(op==='status'&&v===generation)updateCallback(res.callback);return res;}
+      catch(e){if(op==='status'&&v===generation)updateCallback(null);throw e;}
+    };
+    cleanup=mountFamily(host,{token:familyView?receiver:ctx.session?.familyToken||'preview',api:roomApi,local:!real,notify});
   }
 }
 function home(){
   const date=dayKey();
-  root.innerHTML=`<div class="dateline"><p class="eyebrow"><span class="line"></span> Your personal radio station</p><time datetime="${date}">${esc(prettyDay(date))}</time></div>
+  root.innerHTML=`<div class="dateline"><p class="eyebrow"><span class="line"></span> Sarah’s station</p><time datetime="${date}">${esc(prettyDay(date))}</time></div>
+  <div id="care-due"></div>
   <section class="hero"><div class="hero-copy"><span class="badge"><span class="dot"></span> Today’s broadcast</span>
-    <h1>The Morning <br><em>Edition.</em></h1><p>Good morning, Sarah. A familiar voice, a little music, and a moment that’s just yours.</p>
+    <h1>The Morning <br><em>Edition.</em></h1><p>Morning, Sarah. A voice from home and a moment for you.</p>
     <div class="actions"><button id="listen" class="btn primary"><span class="listen-icon" aria-hidden="true">▶</span> Play my show</button><button class="btn" id="quick">Just check in</button></div>
-    <span class="caption">About 3 minutes with your answers · Captions included</span></div>
+    <span class="caption">Short show · Captions included</span></div>
     <figure class="cover"><img src="/edition.svg" width="600" height="490" alt="Station artwork: ripe lemons on a branch above sunlit hills"></figure></section>
-  <div class="home-grid"><section><p class="eyebrow"><span class="line"></span> The running order</p><h2>On air today.</h2>
-    ${[['01','Hello from the station','Welcome and a fictional places bulletin.'],['02','A voice from home','A morning postcard from Mum, then her question.'],['03','Room for your words','A check-in you can keep entirely to yourself.'],['04','A softer sign-off','Breathing, a listener postcard and the closing tune.']].map(([n,t,s])=>`<div class="item"><span class="number">${n}</span><div><strong>${t}</strong><small>${s}</small></div></div>`).join('')}
-  </section><aside class="postcard"><p class="eyebrow">From the family studio</p><blockquote>“The lemon tree’s gone mad. I’m saving you a bag.”</blockquote><p class="small">Mum’s sample postcard. Replace the sample voice with a real message for Sarah.</p><button id="family" class="btn">Open family studio →</button></aside></div>
-  <details class="box"><summary><strong>Listening options &amp; accessibility</strong></summary><p>For spoken answers, turn on voice turns: after Mum’s question the microphone records for 7 seconds, and after the private check-in for 20. Both stay on this device. Review before saving. You can also use your device’s Voice Control, keyboard, big buttons or a carer.</p>
+  <div class="home-grid"><section><h2>On air today.</h2>
+    ${['Your places bulletin','A message from home','Your private check-in','A breath and a tune'].map((t,i)=>`<div class="item"><span class="number">0${i+1}</span><strong>${t}</strong></div>`).join('')}
+  </section><aside class="postcard"><p class="eyebrow">Mum’s sample postcard</p><blockquote>“The lemon tree’s gone mad. I’m saving you a bag.”</blockquote><button id="family" class="btn">Open family studio →</button></aside></div>
+  <details class="box"><summary><strong>Listening options &amp; accessibility</strong></summary><p>Speak after each prompt: 7 seconds for breakfast, 20 for your note. Both recordings stay here. Prefer to tap or type? Skip straight to your note.</p>
   <div class="actions"><button id="handsfree" class="btn primary">Play with timed voice answers</button><button id="written" class="btn">Go straight to my note</button></div><p class="feedback" role="status" id="micInfo"></p></details>`;
   root.querySelector('#listen').onclick=()=>go('episode');
   root.querySelector('#written').onclick=()=>go('episode',{start:4});
@@ -72,11 +91,12 @@ function home(){
   };
   root.querySelector('#handsfree').onclick=async e=>{
     const feedback=root.querySelector('#micInfo'),b=e.currentTarget;
-    if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){feedback.textContent='Timed voice recording needs HTTPS or localhost. The regular show, buttons and diary still work here.';return;}
+    if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){feedback.textContent='Voice recording needs HTTPS or localhost. You can still tap or type.';return;}
     b.disabled=true;feedback.textContent='Allow microphone access for the two timed answers.';
     try{const stream=await navigator.mediaDevices.getUserMedia({audio:true});stream.getTracks().forEach(t=>t.stop());if(page==='home'&&b.isConnected)go('episode',{voiceTurns:true});}
     catch{feedback.textContent='Microphone not available. Play the regular show and use buttons or type.';b.disabled=false;}
   };
+  return mountDue(root.querySelector('#care-due'),()=>go('settings'));
 }
 async function pairing(v){
   const alive=()=>generation===v;
@@ -95,16 +115,16 @@ async function pairing(v){
   function draw(error=''){
     if(!alive())return;
     const s=ctx.session;const url=s?`${base}/#family=${encodeURIComponent(s.familyToken)}`:'';
-    root.innerHTML=`<div class="page-top"><p class="eyebrow">Trusted circle / Station settings</p><h1>Family studio.</h1><p class="lead">Let Mum leave a voice postcard. Only a receipt you choose to send comes back to her.</p></div>
-     <div class="duo"><section class="box"><p class="eyebrow">01 / Two-device demo</p><h2>${s?'Mum’s private invitation':'Pair a trusted phone.'}</h2>
-     ${s?`<p>Open the family link on Mum’s phone. Keep that page open during the demo. Treat the link like a key: anyone with it can receive the receipt and schedule a postcard.</p>
+    root.innerHTML=`<div class="page-top"><p class="eyebrow">Sarah’s station</p><h1>Family studio.</h1><p class="lead">Invite your people to leave a voice message.</p></div>
+     <div class="duo"><section class="box"><p class="eyebrow">Two phones</p><h2>${s?'Invite a family member.':'Add your family.'}</h2>
+     ${s?`<p>Scan or share this link. Everyone invited shares one family room: voice postcards and receipts, never your diary.</p>
        <div id="qr"></div><label class="formlabel" for="link">Family link</label><input id="link" readonly type="text" value="${esc(url)}"><div class="actions"><button id="copy" class="btn primary">Copy family link</button>${navigator.share?'<button id="sharelink" class="btn">Share link</button>':''}</div>
-       ${base.startsWith('http:')?'<p class="caption">Use the same Wi-Fi. On plain HTTP phones can upload a recording, but live microphone access requires HTTPS.</p>':''}
+       ${base.startsWith('http:')?'<p class="caption">Same Wi-Fi: upload a voice memo. Live recording needs HTTPS.</p>':''}
        ${loopback&&base===location.origin?'<p class="warn">This localhost link only opens on this PC. Replace “localhost” with this PC’s Wi-Fi IPv4 address before opening on a phone.</p>':''}
-       <details><summary>Disconnect family</summary><p>Revokes this link and removes its scheduled recordings and receipt from the relay. Your private diary stays here.</p><button id="revoke" class="btn warn">Revoke family link</button></details>`:
-       `<p>${ctx.caps.pairing?'Create a private invitation for a second phone. Sarah’s diary is never part of the invitation.':'There’s no live relay connected here. Use the same-device preview, run the included local server, or configure the hosted relay.'}</p>${ctx.caps.pairing?'<button id="create" class="btn primary">Create family invitation</button>':''}`}
+       <details><summary>Disconnect family</summary><p>Disconnects everyone and deletes shared postcards and receipts. Your diary stays.</p><button id="revoke" class="btn warn">Revoke family link</button></details>`:
+       `<p>${ctx.caps.pairing?'Create one private link for your trusted family members.':'Two-phone sharing is offline. Try the preview on this device.'}</p>${ctx.caps.pairing?'<button id="create" class="btn primary">Create family invitation</button>':''}`}
        <p id="pairError" class="feedback" role="status">${esc(error)}</p></section>
-       <section class="postcard"><p class="eyebrow">02 / One-screen demo</p><h2>Step into Mum’s studio.</h2><p>${s?'Preview the paired family receiver on this screen. The phone and this view use the same receipt and schedule.':'Rehearse both roles in one browser without any account, API key or second phone. Receipts and postcards stay in this browser.'}</p><button id="preview" class="btn">Open ${s?'paired family view':'same-device preview'} →</button><p class="caption">No symptoms, private answers, or doctor notes appear in the receiver.</p></section></div>`;
+       <section class="postcard"><p class="eyebrow">One screen</p><h2>See Mum’s view.</h2><p>${s?'Open your shared family room on this screen.':'Try both roles here. No second phone needed.'}</p><button id="preview" class="btn">Open ${s?'paired family view':'same-device preview'} →</button></section></div>`;
     const on=(id,fn)=>root.querySelector('#'+id)?.addEventListener('click',fn);
     if(url&&window.qrcode){const qr=window.qrcode(0,'M');qr.addData(url);qr.make();const img=new Image();img.className='qr';img.alt='QR code for Mum’s private family invitation';img.src=qr.createDataURL(5,20);root.querySelector('#qr').append(img);}
     on('preview',()=>go('preview'));
@@ -118,5 +138,11 @@ async function pairing(v){
   }
   draw(pairNote);
 }
-go(receiver?'receiver':'home');
+go(familyView?'receiver':'home');
+if(!familyView)showWelcome({firstVisit:true});
+window.addEventListener('hashchange',()=>{
+  if(new URLSearchParams(location.hash.slice(1)).get('family')!==receiver){
+    cleanup();root.replaceChildren();nav.replaceChildren();document.querySelector('#welcome')?.remove();location.reload();
+  }
+});
 if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/sw.js').catch(()=>{});

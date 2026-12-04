@@ -1,10 +1,12 @@
 // Family capability only. The receiver never reads diary data or stores its token.
+import { dayKey, isDayKey, prettyDay } from './data.js';
+
 const MAX_BYTES = 700 * 1024;
 const RECORD_SECONDS = 45;
 const POLL_MS = 25_000;
 const DEMO_POLL_MS = 1500;
 const DEMO_WINDOW_MS = 5 * 60_000;
-const DEFAULT_CAPTION = 'A personal voice message from Mum';
+const DEFAULT_CAPTION = 'A voice note from home';
 const FILE_TYPES = {
   mp3: 'audio/mpeg', m4a: 'audio/mp4', mp4: 'audio/mp4', wav: 'audio/wav',
   ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', webm: 'audio/webm',
@@ -16,21 +18,16 @@ const TYPE_ALIASES = {
   'audio/x-flac': 'audio/flac', 'audio/x-aac': 'audio/aac',
 };
 const AUDIO_TYPES = new Set(Object.values(FILE_TYPES));
-const dateFormat = new Intl.DateTimeFormat(undefined, {
-  weekday: 'short', day: 'numeric', month: 'long', year: 'numeric',
-});
 
-function dayString(d) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-function calendarDate(day) {
-  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
-  const [y, m, d] = day.split('-').map(Number);
-  const value = new Date(y, m - 1, d, 12);
-  return dayString(value) === day ? value : null;
-}
-function dateLabel(day) {
-  return dateFormat.format(calendarDate(day));
+export function deliveryDays(today = new Date()) {
+  const date = new Date(today);
+  date.setHours(12, 0, 0, 0);
+  return Array.from({ length: 31 }, (_, index) => {
+    const value = dayKey(date);
+    const relative = index === 0 ? 'Today · ' : index === 1 ? 'Tomorrow · ' : '';
+    date.setDate(date.getDate() + 1);
+    return { value, label: relative + prettyDay(value) };
+  });
 }
 function audioType(type) {
   const bare = (type || '').toLowerCase().split(';')[0].trim();
@@ -99,7 +96,7 @@ export function mountFamily(root, { token, api, local, notify }) {
       <div class="fmf-kicker"><span class="fmf-rule"></span> The family edition</div>
       <span class="fmf-mode"><span class="fmf-dot"></span><span data-el="mode"></span></span>
       <h1>The family room<span>.</span></h1>
-      <p class="fmf-deck">A place to see Sarah’s check-in and leave a familiar voice for her day.</p>
+      <p class="fmf-deck">See Sarah’s check-in. Leave a voice note.</p>
     </header>
     <div class="fmf-layout">
       <aside class="fmf-side" aria-label="Check-in receiver">
@@ -108,12 +105,12 @@ export function mountFamily(root, { token, api, local, notify }) {
           <p class="fmf-kicker">Latest check-in</p>
           <h2 data-el="receipt">Checking for a receipt…</h2>
           <time data-el="receiptDate" hidden></time>
-          <p class="fmf-receipt-foot">Only the check-in and its date are shared.</p>
+          <p class="fmf-receipt-foot">Receipts show the date, not Sarah’s answers.</p>
         </section>
         <section class="fmf-receiver">
-          <h2>About this receiver</h2>
+          <h2>About this link</h2>
           <p data-el="receiverHelp"></p>
-          <p>Keep this page open and visible for updates. There are no native push notifications.</p>
+          <p>Updates appear while this page is open and visible. No push notifications.</p>
           <p class="fmf-connection" data-el="connection">Connecting…</p>
           <button type="button" class="fmf-text-btn" data-el="refresh" hidden>Check again</button>
         </section>
@@ -121,10 +118,9 @@ export function mountFamily(root, { token, api, local, notify }) {
       <section class="fmf-studio" aria-label="Voice studio">
         <p class="fmf-kicker"><span class="fmf-rule"></span> Voice studio</p>
         <h2>Leave a voice note<span>.</span></h2>
-        <p class="fmf-section-deck">Say hello, share a memory, or send a little encouragement.</p>
         <form data-el="form">
           <div class="fmf-step-title"><span>01</span><h3>Make your message</h3></div>
-          <p class="fmf-hint">Record up to ${RECORD_SECONDS} seconds, or choose a short audio file (700 KB max).</p>
+          <p class="fmf-hint">Record up to ${RECORD_SECONDS} seconds or upload audio (700 KB max).</p>
           <div class="fmf-audio-actions">
             <button type="button" class="fmf-btn fmf-record" data-el="record">${icon('mic')}<span data-el="recordLabel">Record audio</span></button>
             <button type="button" class="fmf-btn fmf-upload" data-el="upload">${icon('upload')} Choose audio file</button>
@@ -135,11 +131,11 @@ export function mountFamily(root, { token, api, local, notify }) {
             <div class="fmf-preview-heading"><span>${icon('note')} Preview your note</span><button type="button" class="fmf-text-btn" data-el="discard">Discard</button></div>
             <div data-el="draftPlayer"></div>
           </div>
-          <div class="fmf-step-title fmf-divider"><span>02</span><h3>Choose its day</h3></div>
-          <label class="fmf-field"><span>Delivery date</span><input data-el="day" type="date" required></label>
-          <p class="fmf-hint">Choose today or a day in the next 30 days. Saving on an occupied date replaces that day’s note.</p>
+          <div class="fmf-step-title fmf-divider"><span>02</span><h3>Schedule your note</h3></div>
+          <label class="fmf-field"><span>Delivery date</span><select data-el="day" aria-describedby="fmf-day-help" required></select></label>
+          <p class="fmf-hint" id="fmf-day-help">DD/MM/YYYY · Today or the next 30 days. Saving replaces any note for that date.</p>
           <label class="fmf-field"><span>Message description <small>(optional, 240 characters)</small></span><textarea rows="2" data-el="caption" maxlength="240" placeholder="A few words about your message"></textarea></label>
-          <p class="fmf-hint">A description, not a transcript. If left blank: “${DEFAULT_CAPTION}”.</p>
+          <p class="fmf-hint">If blank: “${DEFAULT_CAPTION}”.</p>
           <div class="fmf-save-row"><button type="submit" class="fmf-btn fmf-save" data-el="save">${icon('calendar')}<span data-el="saveLabel">Schedule message</span></button></div>
           <p class="fmf-feedback" data-el="formNote" role="status"></p>
         </form>
@@ -159,8 +155,8 @@ export function mountFamily(root, { token, api, local, notify }) {
   const previewMode = local === true;
   el.mode.textContent = previewMode ? 'Same-device preview' : 'Family receiver';
   el.receiverHelp.textContent = previewMode
-    ? 'This preview uses only this browser on this device. It does not notify a remote family member.'
-    : 'This private link opens only the family receiver and voice studio. It does not show Sarah’s diary.';
+    ? 'This preview stays in this browser. No one else is notified.'
+    : 'Anyone with this link can see shared receipts, listen to notes and schedule them. Sarah’s diary stays private.';
   let closed = false, saving = false, draft = null, recording = null;
   let fastUntil = Date.now() + DEMO_WINDOW_MS;
   let pollTimer = 0, checking = false, checkAgain = false, failures = 0;
@@ -176,13 +172,20 @@ export function mountFamily(root, { token, api, local, notify }) {
   function setText(node, value) {
     if (node.textContent !== value) node.textContent = value;
   }
-  function bounds() {
-    const now = new Date(), end = new Date(now);
-    end.setDate(end.getDate() + 30);
-    const prev = el.day.min;
-    el.day.min = dayString(now);
-    el.day.max = dayString(end);
-    if (!prev || (prev !== el.day.min && el.day.value === prev && !draft && !saving)) el.day.value = el.day.min;
+  function refreshDays() {
+    const now = new Date();
+    const prevStart = el.day.options[0]?.value;
+    if (prevStart === dayKey(now)) return;
+    const selected = el.day.value;
+    const days = deliveryDays(now);
+    el.day.replaceChildren(...days.map(({value, label}) => new Option(label, value)));
+    if (days.some(d => d.value === selected)) el.day.value = selected;
+    else if (prevStart && (draft || recording || saving || el.caption.value.trim())) {
+      // An overnight draft must not silently move to a new delivery date.
+      el.day.selectedIndex = -1;
+      el.formNote.textContent = 'That delivery date has passed. Choose a new date.';
+    }
+    buttons();
   }
   function buttons() {
     const phase = recording?.phase;
@@ -366,7 +369,7 @@ export function mountFamily(root, { token, api, local, notify }) {
     }
   }
   function renderShelf(clips) {
-    const sorted = clips.filter(c => typeof c?.id === 'string' && c.id && calendarDate(c.day))
+    const sorted = clips.filter(c => typeof c?.id === 'string' && c.id && isDayKey(c.day))
       .sort((a, b) => a.day.localeCompare(b.day));
     const keep = new Set(sorted.map(c => c.id));
     for (const [id, row] of rows) {
@@ -387,17 +390,18 @@ export function mountFamily(root, { token, api, local, notify }) {
         rows.set(id, row);
       }
       row.day.dateTime = c.day;
-      setText(row.day, dateLabel(c.day));
+      const label = prettyDay(c.day);
+      setText(row.day, label);
       setText(row.caption, typeof c.caption === 'string' && c.caption.trim() ? c.caption : DEFAULT_CAPTION);
-      row.button.setAttribute('aria-label', `Listen to message for ${dateLabel(c.day)}`);
+      row.button.setAttribute('aria-label', `Listen to message for ${label}`);
       if (el.list.children[i] !== row.item) el.list.insertBefore(row.item, el.list.children[i] || null);
     });
     el.empty.hidden = sorted.length > 0;
-    setText(el.empty, 'No voice notes yet. Your first scheduled message will appear here.');
+    setText(el.empty, 'No voice notes scheduled.');
     buttons();
   }
   function renderStatus(status) {
-    if (!status || !Array.isArray(status.clips) || !(status.receipt === null || calendarDate(status.receipt?.day))) {
+    if (!status || !Array.isArray(status.clips) || !(status.receipt === null || isDayKey(status.receipt?.day))) {
       throw new Error('The receiver returned an incomplete update.');
     }
     const day = status.receipt?.day || null;
@@ -406,9 +410,9 @@ export function mountFamily(root, { token, api, local, notify }) {
     setText(el.receipt, day ? 'Sarah checked in ✓' : 'No check-in yet.');
     el.receiptDate.hidden = !day;
     el.receiptDate.dateTime = day || '';
-    setText(el.receiptDate, day ? dateLabel(day) : '');
+    setText(el.receiptDate, day ? prettyDay(day) : '');
     if (isNew) {
-      const message = `Sarah checked in ✓ — ${dateLabel(day)}`;
+      const message = `Sarah checked in ✓ — ${prettyDay(day)}`;
       el.announcer.textContent = message;
       try { navigator.vibrate?.(100); } catch { /* Optional, not supported everywhere. */ }
     }
@@ -419,7 +423,7 @@ export function mountFamily(root, { token, api, local, notify }) {
     if (closed || document.hidden) return;
     if (checking) { checkAgain = true; return; }
     checking = true;
-    bounds();
+    refreshDays();
     try {
       const status = await deadline(api('status', { token }), 15_000, 'Receiver update timed out.');
       if (closed || document.hidden) return;
@@ -454,10 +458,10 @@ export function mountFamily(root, { token, api, local, notify }) {
   async function schedule(event) {
     event.preventDefault();
     if (!draft?.ready || saving || recording) return;
-    bounds();
+    refreshDays();
     const day = el.day.value;
-    if (!calendarDate(day) || day < el.day.min || day > el.day.max) {
-      el.formNote.textContent = 'Choose a date between today and 30 days from today.';
+    if (!isDayKey(day) || day < el.day.options[0].value || day > el.day.options[el.day.options.length - 1].value) {
+      el.formNote.textContent = 'Choose a delivery date.';
       el.day.focus();
       return;
     }
@@ -473,7 +477,7 @@ export function mountFamily(root, { token, api, local, notify }) {
       if (closed) return;
       clearDraft();
       el.caption.value = '';
-      el.formNote.textContent = `Message scheduled for ${dateLabel(day)}.`;
+      el.formNote.textContent = `Message scheduled for ${prettyDay(day)}.`;
       if (typeof notify === 'function') {
         try { notify(el.formNote.textContent); } catch { /* The inline confirmation remains available. */ }
       }
@@ -503,12 +507,11 @@ export function mountFamily(root, { token, api, local, notify }) {
     (recordingSupported ? el.record : el.upload).focus();
   });
   el.refresh.addEventListener('click', refresh);
-  el.day.addEventListener('input', buttons);
+  el.day.addEventListener('change', buttons);
   el.form.addEventListener('submit', schedule);
   document.addEventListener('visibilitychange', visibility);
   window.addEventListener('online', refresh);
-  bounds();
-  buttons();
+  refreshDays();
   refresh();
 
   return () => {

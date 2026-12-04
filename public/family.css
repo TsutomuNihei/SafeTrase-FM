@@ -28,8 +28,8 @@
   font-weight: 400;
   text-wrap: balance;
 }
-.fm-family :is(button, input, textarea) { font: inherit; }
-.fm-family :is(button, input, textarea, audio):focus-visible {
+.fm-family :is(button, input, select, textarea) { font: inherit; }
+.fm-family :is(button, input, select, textarea, audio):focus-visible {
   outline: 3px solid #22776c;
   outline-offset: 4px;
 }
@@ -168,7 +168,6 @@
   line-height: 1.06;
   letter-spacing: -.05em;
 }
-.fm-family .fmf-section-deck { margin-top: 10px; color: var(--fm-muted); }
 .fm-family .fmf-step-title { display: flex; align-items: center; gap: 11px; margin: 25px 0 6px; }
 .fm-family .fmf-step-title > span {
   display: grid;
@@ -232,7 +231,7 @@
 .fm-family .fmf-field { display: grid; gap: 6px; min-width: 0; margin: 14px 0 4px; }
 .fm-family .fmf-field > span { font-size: .93rem; font-weight: 700; }
 .fm-family .fmf-field small { color: var(--fm-muted); font-size: .87rem; font-weight: 400; }
-.fm-family .fmf-field :is(input, textarea) {
+.fm-family .fmf-field :is(select, textarea) {
   display: block;
   width: 100%;
   min-width: 0;
@@ -244,7 +243,7 @@
   background: #fffef9;
   line-height: 1.4;
 }
-.fm-family .fmf-field input { max-width: 20rem; }
+.fm-family .fmf-field select { max-width: 20rem; cursor: pointer; }
 .fm-family .fmf-field textarea { resize: vertical; }
 .fm-family .fmf-field textarea::placeholder { color: #647166; }
 .fm-family .fmf-save-row { margin-top: 19px; }

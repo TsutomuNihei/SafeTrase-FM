@@ -126,30 +126,30 @@ export function mountEpisode(root,ctx,{start=0,voiceTurns=false,saved=null}={}) 
    if(phase==='track'){
      const caption=key==='mum'&&custom?custom.caption:ctx.tracks[key]?.text;
      inner=`<h1>${esc(title)}</h1><div class="player-band"><div class="radio-art"><img alt="" src="/edition.svg"><div><p class="eyebrow">On the air · SafeTrase FM</p><p>${key==='mum'?(custom?'Scheduled family recording':'Sample family voice · synthetic'):key==='places'?'Fictional place bulletin':'The Morning Edition'}</p></div></div></div>
-     <p class="formlabel">${key==='mum'&&custom?'Family caption':'On-air caption'}</p><p>${esc(caption||'Read along with the station, or skip this segment.')}</p>
+     <p class="formlabel">${key==='mum'&&custom?'Family caption':'Caption'}</p><p id="track-caption">${esc(caption||'Caption loading…')}</p>
      <div class="actions">${btn('play',playing?'Ⅱ  Pause':'▶  Play','primary')}${btn('next',pos===3||pos===4?'Answer now':'Next segment →')}</div>`;
    }else if(phase==='breakfast'){
-     inner=`<h1>Did you manage some breakfast?</h1><p class="lead">Mum asks. Only your private diary keeps the answer.</p>
+     inner=`<h1>Had breakfast?</h1><p class="lead">Only your diary keeps this answer.</p>
        <div class="actions">${['Yes','No','Skip'].map((s,i)=>btn('choice'+i,s,i===0?'primary':'')).join('')}</div>
        <div class="actions">${recorder('breakfastVoice')}</div>${d.breakfastVoice?btn('use','Use voice answer →','primary'):''}`;
    }else if(phase==='checkin'){
-     inner=`<h1>How are you feeling?</h1><p class="lead">Your words are for you. Choose a feeling, speak, write, or leave this blank.</p>
+     inner=`<h1>How are you feeling?</h1><p class="lead">Tap, speak, write or skip.</p>
        <div class="actions">${moods.map((s,i)=>`<button class="option" data-mood="${i}" aria-pressed="${s===d.mood}">${s}</button>`).join('')}</div>
-       <label class="formlabel" for="words">Anything you’d like to remember?</label><textarea id="words" maxlength="1600" placeholder="For example: Tired. My throat still hurts.">${esc(d.note)}</textarea>
+       <label class="formlabel" for="words">My note</label><textarea id="words" maxlength="1600" placeholder="Tired. My throat still hurts.">${esc(d.note)}</textarea>
        <div class="actions">${recorder('voice')}</div>
-       ${d.voice&&ctx.caps.transcription?`<details><summary>Optional: turn my voice into editable text</summary><p>This sends just this recording to Groq for transcription. Check the words before saving. Your written diary is not sent.</p>${btn('transcribe','Send recording to Groq')}</details>`:''}
-       <label class="check"><input type="checkbox" id="carer" ${d.carer?'checked':''}> A carer is entering this with Sarah</label>
+       ${d.voice&&ctx.caps.transcription?`<details><summary>Turn my voice into text</summary><p>Only this recording goes to Groq. Review the transcript before saving.</p>${btn('transcribe','Send recording to Groq')}</details>`:''}
+       <label class="check"><input type="checkbox" id="carer" ${d.carer?'checked':''}> A carer is helping me</label>
        <div class="actions">${btn('review','Review check-in →','primary')}</div>`;
    }else if(phase==='review'){
-     inner=`<h1>Does this sound right?</h1><p class="lead">Nothing has been shared. You can change your words before saving.</p>
+     inner=`<h1>Does this sound right?</h1><p class="lead">Edit before saving. Nothing is shared.</p>
        <div class="note review-text">${esc(doctorText(d))}</div>${recordings(d)}
        <div class="actions">${btn('save','Save privately','primary')}${btn('edit','Edit check-in')}${btn('editBreakfast','Edit breakfast answer')}</div>`;
    }else if(phase==='saved'){
      const real=!!ctx.session;
-     inner=`<h1>Checked in, Sarah.</h1><p class="lead">Your diary entry is saved on this browser. It has not been sent to Mum or a doctor.</p>
-      <div class="note"><b>${sent?(sendMode==='live'?'Receipt sent to the family receiver.':'Receipt saved in the same-device preview.'):'Mum’s receipt would say:'}</b><p>“Sarah checked in ✓” · ${esc(prettyDay(savedEntry.day))}</p><small>No breakfast answer, feeling, note or recording.</small></div>
-      ${!real&&!sent?'<p class="caption">No phone paired. Try the receipt on this screen, or pair a phone in Family.</p>':''}
-      <div class="actions">${sent?'':btn('send',real?'Send Mum just the receipt':'Try a preview receipt','primary')}${btn('continue','Continue the show →')}${btn('diary','Open private diary')}</div>`;
+     inner=`<h1>Checked in, Sarah.</h1><p class="lead">Saved to your diary. Only you choose what to share.</p>
+      <div class="note"><b>${sent?(sendMode==='live'?'Receipt sent to family.':'Receipt saved in the same-device preview.'):'Family receipt preview'}</b><p>“Sarah checked in ✓” · ${esc(prettyDay(savedEntry.day))}</p><small>No answers or recordings.</small></div>
+      ${!real&&!sent?'<p class="caption">No phone paired. Try a preview here.</p>':''}
+      <div class="actions">${sent?'':btn('send',real?'Send family receipt':'Try a preview receipt','primary')}${btn('continue','Continue the show →')}${btn('diary','Open private diary')}</div>`;
    }else inner=`<h1>Until next time.</h1><p class="lead">Be informed. Not alarmed. Not alone.</p><div class="actions">${btn('home','Back to the station','primary')}${btn('diary','Open private diary')}</div>`;
    root.innerHTML=`<div class="measure"><div class="page-top"><div class="step-head"><p class="eyebrow">FM / ${phase==='end'?'Sign-off':'The Morning Edition'}</p><span class="badge">${String(i+1).padStart(2,'0')} / 08</span></div><div class="bars" aria-hidden="true">${chapters.map((_,j)=>`<i class="${j<=i?'done':''}"></i>`).join('')}</div></div>
      <section class="box">${inner}<p id="feedback" aria-live="polite" class="feedback">${esc(message)}</p></section></div>`;
@@ -187,5 +187,8 @@ export function mountEpisode(root,ctx,{start=0,voiceTurns=false,saved=null}={}) 
    }
  }
  if(saved)render();else if(start===4&&!auto){pos=4;showQuestion();}else setTrack(start);
+ ctx.tracksReady?.then(()=>{if(live&&phase==='track'&&el('track-caption')){
+   const key=chapters[pos][0];el('track-caption').textContent=(key==='mum'&&custom?custom.caption:ctx.tracks[key]?.text)||'Caption unavailable. You can skip this segment.';
+ }});
  return exit;
 }

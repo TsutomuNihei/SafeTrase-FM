@@ -39,6 +39,53 @@ export function authenticate(token, permittedRole) {
 const DAY = 86400;
 const MAX_TRANSFERS = 512; // Successful clip GET/PUT admissions per project / 24h.
 const PROJECT_TRANSCRIPTIONS = 24;
+const DAY_MS = DAY * 1000;
+
+// Use UTC integers only to order *labels* on the Gregorian calendar. An
+// actual day in the selected zone can be shorter/longer than 24h or absent.
+function dateLabel(formatter, ms) {
+  const parts = Object.fromEntries(formatter.formatToParts(ms).map(p => [p.type, p.value]));
+  return Date.parse(`${parts.year.padStart(4, '0')}-${parts.month}-${parts.day}T00:00:00Z`);
+}
+
+function dayExists(formatter, label) {
+  // Find any instant on this date. All IANA UTC offsets are under 24h.
+  // In ordinary cases the very first probe (UTC noon) succeeds. No fixed
+  // local hour, not even noon, is guaranteed to exist on a transition day.
+  let low = label - DAY_MS, high = label + 2 * DAY_MS;
+  while (low <= high) {
+    const probe = Math.floor((low + high) / 2);
+    const actual = dateLabel(formatter, probe);
+    if (actual === label) return true;
+    if (actual < label) low = probe + 1;
+    else high = probe - 1;
+  }
+  return false;
+}
+
+// Private storage snapshot in; explicitly allowlisted HTTP response out.
+// Both stores use this same projection. It performs no reads or writes.
+function statusResult(receipt, clips, rule, enabledAt, now) {
+  const result = { receipt: receipt ? { day: receipt } : null, clips };
+  if (!rule) return result;
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: rule.zone, calendar: 'gregory', numberingSystem: 'latn',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+  });
+  const today = dateLabel(formatter, now);
+  const start = dateLabel(formatter, enabledAt);
+  const last = receipt ? Date.parse(receipt + 'T00:00:00Z') : -Infinity;
+  // Today's receipt immediately clears a prompt. Err on the side of not
+  // prompting if the latest shared receipt is ahead of the rule's local day.
+  if (last >= today) return result;
+  let missed = 0;
+  for (let d = today - DAY_MS; d >= start; d -= DAY_MS) {
+    if (!dayExists(formatter, d)) continue;
+    if (d === last) break;
+    if (++missed === rule.days) { result.callback = { phone: rule.phone }; break; }
+  }
+  return result;
+}
 
 function tick(state, now, seconds, limit) {
   if (now >= state.until) { state.until = now + seconds * 1000; state.n = 0; }
@@ -80,17 +127,23 @@ export class MemoryStore {
       receipt: null, clips: new Map(), chars: 0, usage: 0, rate: bucket(),
     });
   }
-  run({ sid, role, proof }, op, { day, id, caption, dataUrl } = {}) {
+  run({ sid, role, proof }, op, { day, id, caption, dataUrl, rule, now: calendarNow } = {}) {
     const s = this.sessions.get(sid);
     const now = this.clock();
     if (s && s.until <= now) this.discard(sid, s);
     if (!s || s.until <= now || !timingSafeEqual(Buffer.from(proof), Buffer.from(s[role]))) fail('invalid');
     if (op === 'revoke') { this.discard(sid, s); return { ok: true }; }
     tick(s.rate, now, 60, 120);
-    if (op === 'status') return {
-      receipt: s.receipt && { day: s.receipt },
-      clips: [...s.clips.values()].map(({ dataUrl: _, ...meta }) => meta).sort((a, b) => b.day.localeCompare(a.day)),
-    };
+    if (op === 'setCallback' || op === 'getCallback') {
+      if (role !== 'p') fail('forbidden');
+      if (op === 'getCallback') return { rule: s.callback ? { days: s.callback.days, phone: s.callback.phone } : null };
+      if (!rule) { delete s.callback; delete s.enabledAt; }
+      else { s.enabledAt ??= calendarNow ?? now; s.callback = rule; }
+      return { ok: true };
+    }
+    if (op === 'status') return statusResult(s.receipt,
+      [...s.clips.values()].map(({ dataUrl: _, ...meta }) => meta).sort((a, b) => b.day.localeCompare(a.day)),
+      s.callback, s.enabledAt, calendarNow ?? now);
     if (op === 'receipt') {
       if (!s.receipt || day > s.receipt) s.receipt = day;
       return { ok: true };
@@ -122,12 +175,12 @@ export class MemoryStore {
   }
 }
 
-// All session data lives in ONE hash with ONE fixed expiry. Only the small
-// JSON metadata array is read for status. Audio is always fetched by clip ID.
+// All session data lives in ONE hash with ONE fixed expiry. Status reads
+// only small metadata fields. Audio is always fetched by clip ID.
 // Redis serializes the whole script, including revoke, replacement and quota.
 export const LUA = `
 local key, project, source, transfers, transcriptions = unpack(KEYS)
-local op, role, proof, arg, id, caption, audio = unpack(ARGV)
+local op, role, proof, arg, id, caption, audio, enabledAtMs = unpack(ARGV)
 local function err(code) return cjson.encode({err=code}) end
 local function inc(k,seconds)
   if redis.call('INCR',k)==1 then redis.call('EXPIRE',k,seconds) end
@@ -154,7 +207,23 @@ if tonumber(redis.call('HGET',key,'rate') or '0')>=120 then return err('limited'
 redis.call('HINCRBY',key,'rate',1)
 if op=='status' then
   local day=redis.call('HGET',key,'receipt')
-  return '{"receipt":'..(day and cjson.encode({day=day}) or 'null')..',"clips":'..redis.call('HGET',key,'clips')..'}'
+  local rule=redis.call('HGET',key,'callback')
+  -- This snapshot is internal to the relay, never returned as the HTTP status.
+  return '{"day":'..(day and cjson.encode(day) or 'null')..',"clips":'..redis.call('HGET',key,'clips')..
+    ',"rule":'..(rule or 'null')..',"enabledAt":'..(redis.call('HGET',key,'enabledAt') or 'null')..'}'
+elseif op=='setCallback' or op=='getCallback' then
+  if role~='p' then return err('forbidden') end
+  if op=='getCallback' then
+    local raw=redis.call('HGET',key,'callback')
+    if not raw then return '{"rule":null}' end
+    local rule=cjson.decode(raw)
+    return cjson.encode({rule={phone=rule.phone,days=rule.days}})
+  elseif arg=='' then
+    redis.call('HDEL',key,'callback','enabledAt')
+  else
+    redis.call('HSETNX',key,'enabledAt',enabledAtMs)
+    redis.call('HSET',key,'callback',arg)
+  end
 elseif op=='receipt' then
   local old=redis.call('HGET',key,'receipt')
   if not old or old<arg then redis.call('HSET',key,'receipt',arg) end
@@ -215,6 +284,10 @@ export class UpstashStore {
     // Forged, revoked and over-quota capabilities cannot send a large payload
     // to the database. The actual mutation authenticates again atomically.
     if (op === 'putClip') await this.eval(sid, '-', ['authorizeUpload', role, proof, '', '', '', '']);
-    return this.eval(sid, '-', [op, role, proof, args.day ?? '', args.id ?? '', args.caption ?? '', args.dataUrl ?? '']);
+    if (op === 'setCallback') return this.eval(sid, '-', [op, role, proof,
+      args.rule ? JSON.stringify(args.rule) : '', '', '', '', String(args.now ?? Date.now())]);
+    const result = await this.eval(sid, '-', [op, role, proof, args.day ?? '', args.id ?? '', args.caption ?? '', args.dataUrl ?? '']);
+    if (op === 'status') return statusResult(result.day, result.clips, result.rule, result.enabledAt, args.now ?? Date.now());
+    return result;
   }
 }

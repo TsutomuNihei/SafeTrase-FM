@@ -1,7 +1,7 @@
 // Only explicitly listed public station assets are cached. Never intercept
 // or cache relay requests, private uploads, invitations, or diary data.
-const name='safetrase-station-v1';
-const assets=['/','/index.html','/mark.svg','/edition.svg','/style.css','/family.css','/app.js','/family.js','/diary.js','/data.js','/episode.js','/vendor/qrcode.js','/audio/tracks.json',
+const name='safetrase-station-v2.2';
+const assets=['/','/index.html','/mark.svg','/edition.svg','/style.css','/family.css','/care.css','/app.js','/family.js','/diary.js','/data.js','/episode.js','/sound.js','/welcome.js','/care.js','/callback.js','/vendor/qrcode.js','/audio/tracks.json',
   ...['intro','places','mum','breakfast','checkin','breathe','listener','signoff'].map(k=>`/audio/${k}.wav`)];
 self.addEventListener('install',event=>event.waitUntil(caches.open(name).then(c=>c.addAll(assets)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('safetrase-station-')&&k!==name).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));

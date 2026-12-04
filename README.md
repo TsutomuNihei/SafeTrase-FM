@@ -13,6 +13,8 @@ npm.cmd start
 
 Requires Node 22.9+ (Node 24 recommended). Open **http://localhost:4173** on the PC. Leave the terminal running. If the port is in use, the station may already be running; otherwise set `$env:PORT=4174` before starting. The server prints the current Wi-Fi URL for other devices; `localhost` on a phone means the phone itself.
 
+On Sarah’s first visit, a three-page guide introduces **Family → On air → Diary**. Skip it or replay it from **Settings**. The Australian female host uses short prerecorded prompts. **Mute** and **Volume** also control voice-note playback, not microphone sensitivity. Dates are shown as **DD/MM/YYYY**, regardless of browser language.
+
 ## A 90-second judges’ demo
 
 **Before judging:** ask someone who agrees to be part of the demo for a 5–10 second voice memo, e.g. *“Morning darling, the lemon tree’s gone mad. I’m saving you a bag.”* A synthetic example is bundled, so rehearsal does not depend on getting one.
@@ -20,10 +22,15 @@ Requires Node 22.9+ (Node 24 recommended). Open **http://localhost:4173** on the
 1. **Pair before recording.** Open Sarah’s station on the PC. **Family → Create family invitation**. Scan the QR on Mum’s phone on the same Wi-Fi and leave the family page visible. It should show **No check-in yet.** The invitation is a private bearer link; don’t put it on a public slide.
 2. **Make it personal.** In Mum’s family room, **Choose audio file** (or **Record audio** on HTTPS). Choose today, add her words as the description for the caption, preview and **Schedule message**. This changes Sarah’s show, not just a list in the studio.
 3. **Play the story.** Sarah: **On air → Play my show**. The first play is audio, not an API spinner. Skip the fictional bulletin with **Next segment** for a short pitch. Let Mum’s postcard play out loud. Answer the breakfast question, then record or type **“Tired. My throat still hurts.”** Show the carer checkbox or large answers if asked.
-4. **Prove the boundary.** **Review check-in → Save privately**. Pause: Mum’s screen still hasn’t changed. Now choose **Send Mum just the receipt**. Her open receiver updates to **Sarah checked in ✓** plus the date. Vibration is best-effort on compatible devices; no SMS, native background notification or interpretation of missed days.
+4. **Prove the boundary.** **Review check-in → Save privately**. Pause: Mum’s screen still hasn’t changed. Choose **Send family receipt**. Her open receiver shows **Sarah checked in ✓** and the date. Vibration is best-effort; there is no SMS or native push.
 5. **Show the useful outcome.** **Open private diary → Open entry → Review doctor copy**. Edit out a sentence and download/share only the reviewed text. Audio is never attached. Or **Continue the show** after saving for the breathing break, listener postcard, original music and sign-off.
 
 For repeat performances on the same day the receipt is intentionally idempotent. Create a fresh pair for a fresh “no check-in yet” moment (**Family → Disconnect family → Revoke family link**, create a new invitation, then reschedule the clip). Use fictional check-ins; real recordings with permission only.
+
+### Sarah’s follow-up settings
+
+- **My care plan** is private to Sarah’s browser. “As needed” counts no missed days. With “Daily”, Sarah chooses how many completed days without a saved entry should show a reminder on her station (default: three). She can record her preferred first call, doctor’s number and personal instructions. Call buttons open a dialler; nobody is called automatically.
+- **Ask family to call me** is a separate, optional rule for a paired family room. Sarah chooses a number of days without a **shared receipt** and optionally the number to call. When due, the open family room shows “Please call Sarah”, even if her device is closed. Family never sees the rule, diary, doctor’s number or emergency instructions. Disable it in Settings or revoke the family link. This is not an emergency service.
 
 ### One screen or unreliable Wi-Fi
 
@@ -42,7 +49,7 @@ This folder is the repository root. No remote, account or public deployment is r
 1. Push the local repository to your chosen GitHub repo. In Vercel use **Add New → Project → Import**, root `.`, framework **Other**, Node **24.x**. The checked-in `vercel.json` selects `public` and routes `/api/fm` to the Node function. No build command or generated assets are required.
 2. **Zero-key hosted demo:** deploy without environment variables. The private diary and same-device studio work. There is deliberately no pretend two-device relay on a stateless host.
 3. **Two-phone hosted demo:** add `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (write-capable server-side REST credentials for a demo database), then redeploy. Create a *new* pair at the HTTPS URL. Local invitations and diaries do not migrate to the hosted origin.
-4. **Optional transcription:** set `GROQ_API_KEY` on the server and restart/redeploy. Locally, copy `.env.example` to `.env`. On Vercel both Redis variables are also needed. After recording a private note, open **Optional: turn my voice into editable text** and explicitly choose to send that recording. No Gemini, continuously listening service or LLM summariser is used.
+4. **Optional transcription:** set `GROQ_API_KEY` on the server and restart/redeploy. Locally, copy `.env.example` to `.env`. On Vercel both Redis variables are also needed. After recording a private note, open **Turn my voice into text** and explicitly choose to send that recording. No Gemini, continuously listening service or LLM summariser is used.
 5. Verify the hosted URL on two real phones using steps 1–5 above. Use the stable production domain, not a protected preview your judges cannot access. Do not share production secrets or a family token in GitHub.
 
 Any static HTTPS host serving the contents of `public/` at the origin root can run the one-device demonstration without the function. Updating public assets? Bump the service-worker cache name in `public/sw.js` so existing installations fetch the new station bundle.
@@ -50,7 +57,7 @@ Any static HTTPS host serving the contents of `public/` at the origin root can r
 ## Where data goes
 
 - **Patient browser (IndexedDB):** written notes, quick answers, carer flag, private voice clips, invitation credentials, and same-device preview data. No analytics, account, automatic doctor integration, lock or at-rest app encryption. Protect the device; clearing site data loses the diary. A different browser/origin has a different diary.
-- **Local relay:** memory in the running Node process. Pairing credentials are checked by role; the relay stores hashes, family postcards and only the latest shared day. Restarting the process loses live pairings and their postcards, not the browser diary.
+- **Local relay:** memory in the running Node process. The relay stores pairing hashes, family postcards, the latest shared day and any explicitly enabled family callback rule. Restarting it loses pairings, postcards and callback rules, not the browser diary or private plan.
 - **Hosted relay:** server-side Redis with a fixed 30-day pair expiry. Revoke a live invitation to delete that pair’s receipt and postcards. Maximum 31 dated postcards, 700 KiB each; one per date. Receiver polling pauses when hidden and slows after a five-minute demo window. The public demo deliberately limits pairing creation and transcription attempts.
 - **Optional third party:** only the explicitly submitted audio goes to Groq via the server; provider processing/retention terms apply. A failed request does not delete the local note. See [feature research and cost calculation](docs/DECISIONS.md).
 - **Offline:** after the station’s first complete cache on localhost/HTTPS, bundled audio and the local diary/preview work offline. Remote receipts, paired postcards and cloud transcription need the relay. A failed receipt is not silently claimed as delivered. Re-open a saved diary entry’s **Receipt options** to retry.
