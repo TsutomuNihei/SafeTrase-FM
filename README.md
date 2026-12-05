@@ -2,16 +2,16 @@
 
 A morning radio show for one person, starring someone they love. The demo follows fictional Sarah, who is on chemo, and Mum. **The family gets a receipt, not a symptom report.**
 
-## Run it now — no account, key or install step
+## Try it on another laptop
 
-On this Windows PC, double-click **Start SafeTrase FM.cmd**, or run:
+1. Install [Node.js 24 LTS](https://nodejs.org/en/download) if needed. No API key, database or `npm install` is required to run the demo.
+2. Get the project: on GitHub choose **Code → Download ZIP** and extract it, or use `git clone https://github.com/TsutomuNihei/SafeTrase-FM.git`. If someone sent you the ZIP directly, just extract it. Open the folder containing `package.json`.
+3. **Windows:** double-click **Start SafeTrase FM.cmd**. **macOS/Linux:** open a terminal in that folder and run `npm start`.
+4. Open **[http://localhost:4173](http://localhost:4173)** on that laptop and press **Play my show**. Keep the terminal open; press **Ctrl+C** to stop. For a second phone, open **Family → Create family invitation** and scan the QR code on the same Wi-Fi.
 
-```powershell
-cd "$HOME\Documents\SafeTrase-FM"
-npm.cmd start
-```
+A new laptop starts with an empty diary and its own family invitations. The sample voices and music are included. `localhost` means the device you open it on; send the project or a family invitation, not your laptop’s `localhost` URL.
 
-Requires Node 22.9+ (Node 24 recommended). Open **http://localhost:4173** on the PC. Leave the terminal running. If the port is in use, the station may already be running; otherwise set `$env:PORT=4174` before starting. The server prints the current Wi-Fi URL for other devices; `localhost` on a phone means the phone itself.
+Node 22.9+ also works. If port 4173 is busy, run `$env:PORT=4174; npm.cmd start` in Windows PowerShell, or `PORT=4174 npm start` on macOS/Linux, and open the address printed by the server.
 
 On Sarah’s first visit, a three-page guide introduces **Family → On air → Diary**. Skip it or replay it from **Settings**. The Australian female host uses short prerecorded prompts. **Mute** and **Volume** also control voice-note playback, not microphone sensitivity. Dates are shown as **DD/MM/YYYY**, regardless of browser language.
 
@@ -44,9 +44,9 @@ With **no pairing**, choose **Family → Open same-device preview** to schedule 
 
 ## GitHub and Vercel
 
-This folder is the repository root. No remote, account or public deployment is required. Upload the source **including `public/audio/` and `public/vendor/`**; exclude `node_modules/`, `.env`, `.vercel/` and private recordings. The app does not write user recordings into this repository.
+The [GitHub repository](https://github.com/TsutomuNihei/SafeTrase-FM) includes the audio and QR encoder. For private-repo access, the owner can [invite a collaborator](https://github.com/TsutomuNihei/SafeTrase-FM/settings/access). You can also send the source ZIP without granting repo access. The app does not write user recordings into this repository.
 
-1. Push the local repository to your chosen GitHub repo. In Vercel use **Add New → Project → Import**, root `.`, framework **Other**, Node **24.x**. The checked-in `vercel.json` selects `public` and routes `/api/fm` to the Node function. No build command or generated assets are required.
+1. To host a web demo, import the repository in Vercel using **Add New → Project → Import**, root `.`, framework **Other**, Node **24.x**. The checked-in `vercel.json` selects `public` and routes `/api/fm` to the Node function. No build command or generated assets are required.
 2. **Zero-key hosted demo:** deploy without environment variables. The private diary and same-device studio work. There is deliberately no pretend two-device relay on a stateless host.
 3. **Two-phone hosted demo:** add `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (write-capable server-side REST credentials for a demo database), then redeploy. Create a *new* pair at the HTTPS URL. Local invitations and diaries do not migrate to the hosted origin.
 4. **Optional transcription:** set `GROQ_API_KEY` on the server and restart/redeploy. Locally, copy `.env.example` to `.env`. On Vercel both Redis variables are also needed. After recording a private note, open **Turn my voice into text** and explicitly choose to send that recording. No Gemini, continuously listening service or LLM summariser is used.
