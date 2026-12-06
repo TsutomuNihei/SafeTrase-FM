@@ -1,77 +1,114 @@
 # SafeTrase FM
 
-A morning radio show for one person, starring someone they love. The demo follows fictional Sarah, who is on chemo, and Mum. **The family gets a receipt, not a symptom report.**
+Got us to the finals of Hack of Kindess, Sydney.
 
-## Try it on another laptop
+A three-minute morning radio show for one person with a weakened immune system, made by the people who love them. The demo follows fictional Sarah, 34, on chemo, and her mum. Family type a message or a yes/no question. The host reads it aloud. Sarah answers by talking. A private check-in report is kept for her doctor. Family see that she checked in, not a list of symptoms.
 
-1. Install [Node.js 24 LTS](https://nodejs.org/en/download) if needed. No API key, database or `npm install` is required to run the demo.
-2. Get the project: on GitHub choose **Code → Download ZIP** and extract it, or use `git clone https://github.com/TsutomuNihei/SafeTrase-FM.git`. If someone sent you the ZIP directly, just extract it. Open the folder containing `package.json`.
-3. **Windows:** double-click **Start SafeTrase FM.cmd**. **macOS/Linux:** open a terminal in that folder and run `npm start`.
-4. Open **[http://localhost:4173](http://localhost:4173)** on that laptop and press **Play my show**. Keep the terminal open; press **Ctrl+C** to stop. For a second phone, open **Family → Create family invitation** and scan the QR code on the same Wi-Fi.
+**Be informed. Not alarmed. Not alone.**
 
-A new laptop starts with an empty diary and its own family invitations. The sample voices and music are included. `localhost` means the device you open it on; send the project or a family invitation, not your laptop’s `localhost` URL.
+## Known issue
 
-Node 22.9+ also works. If port 4173 is busy, run `$env:PORT=4174; npm.cmd start` in Windows PowerShell, or `PORT=4174 npm start` on macOS/Linux, and open the address printed by the server.
+The live QR join still has latency. The stage polls Supabase for new joins every 2.5 seconds, and the phone that scanned the code polls for approval about every 3 seconds. That delay is not fixed yet. If the venue network drops, the scripted show on the laptop still runs.
 
-On Sarah’s first visit, a three-page guide introduces **Family → On air → Diary**. Skip it or replay it from **Settings**. The Australian female host uses short prerecorded prompts. **Mute** and **Volume** also control voice-note playback, not microphone sensitivity. Dates are shown as **DD/MM/YYYY**, regardless of browser language.
+## What you need
 
-## A 90-second judges’ demo
+- Chrome or Edge on the presenter laptop. A phone will only turn the microphone on over HTTPS, or on `localhost`.
+- An [ElevenLabs](https://elevenlabs.io) API key, with Text to Speech and Voices access. The human host voice is generated with ElevenLabs. Paste the key into the app on the presenter machine. It stays in that browser. Do not commit it, and do not put it in `index.html`. One studio pass of the fixed lines is about 102 lines and roughly 5,000 characters, which fits the free plan's monthly credits. Export the voice pack once, unzip it so `voice-pack/` sits next to `index.html`, and publish that folder. Other phones then play the same voice with no key of their own.
+- Optional: a free [Supabase](https://supabase.com) project in the Sydney region for real accounts, the live QR join, and the community feed. `setup.sql` creates the tables, row-level security, storage, and realtime. The page may include the project URL and the publishable anon key. Never put a service-role key, or any AI key, in the page.
 
-**Before judging:** ask someone who agrees to be part of the demo for a 5–10 second voice memo, e.g. *“Morning darling, the lemon tree’s gone mad. I’m saving you a bag.”* A synthetic example is bundled, so rehearsal does not depend on getting one.
+The spoken show is fixed lines plus the pre-made voice. It does not ask a language model what to say. If a writing model is connected, it only tidies the diary note, and that text is checked against a banned-words list (diagnosis, dose, and similar). Anything that fails falls back to the plain template.
 
-1. **Pair before recording.** Open Sarah’s station on the PC. **Family → Create family invitation**. Scan the QR on Mum’s phone on the same Wi-Fi and leave the family page visible. It should show **No check-in yet.** The invitation is a private bearer link; don’t put it on a public slide.
-2. **Make it personal.** In Mum’s family room, **Choose audio file** (or **Record audio** on HTTPS). Choose today, add her words as the description for the caption, preview and **Schedule message**. This changes Sarah’s show, not just a list in the studio.
-3. **Play the story.** Sarah: **On air → Play my show**. The first play is audio, not an API spinner. Skip the fictional bulletin with **Next segment** for a short pitch. Let Mum’s postcard play out loud. Answer the breakfast question, then record or type **“Tired. My throat still hurts.”** Show the carer checkbox or large answers if asked.
-4. **Prove the boundary.** **Review check-in → Save privately**. Pause: Mum’s screen still hasn’t changed. Choose **Send family receipt**. Her open receiver shows **Sarah checked in ✓** and the date. Vibration is best-effort; there is no SMS or native push.
-5. **Show the useful outcome.** **Open private diary → Open entry → Review doctor copy**. Edit out a sentence and download/share only the reviewed text. Audio is never attached. Or **Continue the show** after saving for the breathing break, listener postcard, original music and sign-off.
+## Run it locally
 
-For repeat performances on the same day the receipt is intentionally idempotent. Create a fresh pair for a fresh “no check-in yet” moment (**Family → Disconnect family → Revoke family link**, create a new invitation, then reschedule the clip). Use fictional check-ins; real recordings with permission only.
-
-### Sarah’s follow-up settings
-
-- **My care plan** is private to Sarah’s browser. “As needed” counts no missed days. With “Daily”, Sarah chooses how many completed days without a saved entry should show a reminder on her station (default: three). She can record her preferred first call, doctor’s number and personal instructions. Call buttons open a dialler; nobody is called automatically.
-- **Ask family to call me** is a separate, optional rule for a paired family room. Sarah chooses a number of days without a **shared receipt** and optionally the number to call. When due, the open family room shows “Please call Sarah”, even if her device is closed. Family never sees the rule, diary, doctor’s number or emergency instructions. Disable it in Settings or revoke the family link. This is not an emergency service.
-
-### One screen or unreliable Wi-Fi
-
-With **no pairing**, choose **Family → Open same-device preview** to schedule a postcard on the same browser. Back in Sarah’s station, send a **preview receipt** and re-open the preview to show it. It is not labelled as a phone notification. Scheduled preview clips are local, not copied into a subsequently created live pair. A bare, low-energy check-in takes one tap with **Just check in**.
-
-### Phone microphones
-
-- On a phone using the plain HTTP Wi-Fi URL, browsers generally block the live microphone. Buttons, typing, player, live receipts and audio **file uploads** work. Use the phone’s Voice Memos/Recorder, then choose the file in the family studio or **Use an audio file instead** for Sarah. Try with a short MP3/M4A/WAV under 700 KiB.
-- For a live microphone, use the PC’s **localhost** or an **HTTPS** deployment on the phone. Allow the microphone when prompted. On Sarah’s home screen, **Listening options & accessibility → Play with timed voice answers** records the two answers after the prompts and stops automatically. Saving/sharing still requires review. If autoplay is blocked, press Play on the current captioned segment.
-- Venue Wi-Fi sometimes isolates clients. Use a private hotspot shared by both devices, one-screen preview, or HTTPS hosting. If Windows prompts, allow the local server on the private network you’re using. No public tunnel is needed.
-
-## GitHub and Vercel
-
-The [GitHub repository](https://github.com/TsutomuNihei/SafeTrase-FM) includes the audio and QR encoder. For private-repo access, the owner can [invite a collaborator](https://github.com/TsutomuNihei/SafeTrase-FM/settings/access). You can also send the source ZIP without granting repo access. The app does not write user recordings into this repository.
-
-1. To host a web demo, import the repository in Vercel using **Add New → Project → Import**, root `.`, framework **Other**, Node **24.x**. The checked-in `vercel.json` selects `public` and routes `/api/fm` to the Node function. No build command or generated assets are required.
-2. **Zero-key hosted demo:** deploy without environment variables. The private diary and same-device studio work. There is deliberately no pretend two-device relay on a stateless host.
-3. **Two-phone hosted demo:** add `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (write-capable server-side REST credentials for a demo database), then redeploy. Create a *new* pair at the HTTPS URL. Local invitations and diaries do not migrate to the hosted origin.
-4. **Optional transcription:** set `GROQ_API_KEY` on the server and restart/redeploy. Locally, copy `.env.example` to `.env`. On Vercel both Redis variables are also needed. After recording a private note, open **Turn my voice into text** and explicitly choose to send that recording. No Gemini, continuously listening service or LLM summariser is used.
-5. Verify the hosted URL on two real phones using steps 1–5 above. Use the stable production domain, not a protected preview your judges cannot access. Do not share production secrets or a family token in GitHub.
-
-Any static HTTPS host serving the contents of `public/` at the origin root can run the one-device demonstration without the function. Updating public assets? Bump the service-worker cache name in `public/sw.js` so existing installations fetch the new station bundle.
-
-## Where data goes
-
-- **Patient browser (IndexedDB):** written notes, quick answers, carer flag, private voice clips, invitation credentials, and same-device preview data. No analytics, account, automatic doctor integration, lock or at-rest app encryption. Protect the device; clearing site data loses the diary. A different browser/origin has a different diary.
-- **Local relay:** memory in the running Node process. The relay stores pairing hashes, family postcards, the latest shared day and any explicitly enabled family callback rule. Restarting it loses pairings, postcards and callback rules, not the browser diary or private plan.
-- **Hosted relay:** server-side Redis with a fixed 30-day pair expiry. Revoke a live invitation to delete that pair’s receipt and postcards. Maximum 31 dated postcards, 700 KiB each; one per date. Receiver polling pauses when hidden and slows after a five-minute demo window. The public demo deliberately limits pairing creation and transcription attempts.
-- **Optional third party:** only the explicitly submitted audio goes to Groq via the server; provider processing/retention terms apply. A failed request does not delete the local note. See [feature research and cost calculation](docs/DECISIONS.md).
-- **Offline:** after the station’s first complete cache on localhost/HTTPS, bundled audio and the local diary/preview work offline. Remote receipts, paired postcards and cloud transcription need the relay. A failed receipt is not silently claimed as delivered. Re-open a saved diary entry’s **Receipt options** to retry.
-
-## Verify or develop
+There is no install and no build. From this folder:
 
 ```powershell
-npm.cmd ci
-npm.cmd test
-npx.cmd playwright install chromium
-npm.cmd run test:ui
-python scripts/generate-audio.py --verify
+npx --yes serve . -p 8080
 ```
 
-The browser rehearsal uses separate patient/family browser contexts and a disposable local relay. It uploads a family recording, records Sarah with a test microphone, checks that saving alone sends no receipt, checks the receipt payload, exports a reviewed note, reloads the diary and tests no-key/offline operation. It writes a home-screen screenshot to ignored `artifacts/`. It does not submit user audio to a provider. The optional Redis engine test uses `REDIS_TEST_SERVER` and `REDIS_TEST_CLI` pointing at disposable local Redis executables; see `tests/relay.test.mjs`.
+Open [http://localhost:8080](http://localhost:8080). Leave the terminal open. Ctrl+C stops the server.
 
-The installed app has **no runtime npm dependencies**. Development dependencies are Playwright and Kazuhiko Arase’s [MIT-licensed QR encoder](https://github.com/kazuhikoarase/qrcode-generator); the bundled encoder renders the invite locally. `node scripts/vendor-qr.mjs` regenerates it. See [audio credits](docs/AUDIO.md), [the build brief](BUILD_PROMPT.md) and [design precedents + next experiment](docs/DECISIONS.md).
+The same thing with Python:
+
+```powershell
+python -m http.server 8080
+```
+
+A window wider than 700px shows the stage: two phone frames and the presenter bar (Start show, show day, QR, voice). A phone, or `?phone` on a laptop, shows the app full screen.
+
+Without an ElevenLabs key the host uses the device voice, and the on-device demo does not need Supabase. With a key, use **Make the voice human**: paste the key, **Load my voices** (an Australian woman is picked first when the account has one), **Preview**, **Make studio voice**, then **Export voice pack**.
+
+## Deployed on Netlify
+
+The public demo is a static site on Netlify. There is no build command. Netlify publishes this folder, with `index.html` at the site root. The same files run locally, as above.
+
+To publish or update a copy:
+
+1. Sign in at [app.netlify.com/drop](https://app.netlify.com/drop).
+2. Drag this folder onto the page. You get an `https://….netlify.app` address. Rename it under Site settings if you want.
+3. To update, drag the folder again from **Deploys**. Include `voice-pack/` after you export one. Optional extras: `audio/bed.mp3`, `audio/jingle.mp3`, and `demo-voice.mp3` (or `.m4a` / `.webm`).
+
+Connecting this GitHub repository in Netlify does the same job. `netlify.toml` sets the publish directory to `.` and leaves the build command empty. HTTPS from Netlify is what lets a phone use the microphone.
+
+## Addresses
+
+| URL | What it is |
+|---|---|
+| `/` on a laptop | Stage: Sarah and Mum, plus the presenter bar |
+| `/` on a phone | Landing: join, try, or explore |
+| `?family` | Join Sarah's circle from the QR and record a message |
+| `?try=1` | Be Sarah for one minute. No sign-in. Nothing leaves the phone |
+| `?community` | Community: a short video, a voice note, or a tip |
+| `?phone` | One full-size phone on a laptop |
+| `?accounts` | Email sign-in instead of the on-device demo |
+
+## How the live QR works
+
+1. On the stage, press **QR** and show "Join Sarah's family".
+2. The phone opens `?family`, signs in anonymously, and records up to 30 seconds. In the Supabase project, **Allow anonymous sign-ins** has to be on.
+3. The phone decides locally whether that was a message, a yes/no question, or good luck for a named day. No AI key is used for that step.
+4. Sarah approves on her phone before anything is filed into a show.
+5. The stage pulls new joins every 2.5 seconds. That poll is the latency above.
+6. **Start show**. The host reads the message. Sarah answers. The judge's phone shows that she heard it and what she answered.
+
+Six messages per person. A second stage tab gives way within about 90 seconds so only one laptop owns the live join.
+
+## Supabase
+
+1. Create a project named `safetrase-fm` in the Sydney region.
+2. SQL Editor → paste all of `setup.sql` → Run. It is safe to run again.
+3. Authentication → turn **Allow anonymous sign-ins** on for the QR. For a demo, turn **Confirm email** off, then turn it back on afterwards.
+4. The app reads `window.FM_CONFIG` at the top of `index.html` (project URL and publishable key). Settings → Accounts backend can store a different URL and key on that device only.
+
+Privacy is enforced in Postgres with row-level security. Sarah's diary is readable only by Sarah. An answer goes back to the person who asked. Family see "checked in" unless she opts that person into a one-word summary (Good / Okay / Not great). A join stays pending until she approves it.
+
+Optional live voice without a key in the browser: deploy `supabase/functions/ai-proxy` and set `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID` as function secrets (`OPENAI_API_KEY` is the other voice option). The function requires a signed-in user and caps each person at 30 calls a day (`DAILY_LIMIT` overrides that). In the app, Settings → AI & voice providers → **Use my backend proxy**. An exported voice pack does not need the proxy.
+
+## Voice, sound, and the show
+
+One audio engine. The next line loads while the current one plays. A music bed runs under the show and dips when someone talks. A station jingle opens it. Captions light up word by word. Talk is the default way to answer: the microphone opens after a question and stops about 1.3 seconds after speech ends. Tap mode, and a carer answering, are one setting away. A rough day shortens the show to about 30 seconds.
+
+Fallback order: studio voice pack, then live ElevenLabs or OpenAI from the presenter key or the proxy, then the device voice, then captions only.
+
+Drop `audio/bed.mp3` (a calm 60–90 second loop) and `audio/jingle.mp3` (2–3 seconds) to replace the bed and jingle the page generates when those files are missing.
+
+ABC Classic 2 plays inside the show by default, from ABC's public live stream, because it is calm and has no talk. ABC Classic, Country, Double J, and Radio National can be selected. If the stream cannot be reached, the show uses its own music.
+
+Buttons are at least 48px, most of them 64px. Keyboard answers are Y / N / U and 1 / 2 / 3. The layout does not scroll sideways at 390px.
+
+## Layout
+
+| Path | Role |
+|---|---|
+| `index.html` | The whole app: stage, phones, show, community, QR |
+| `setup.sql` | Database, privacy rules, live join, community storage |
+| `supabase/functions/ai-proxy` | Optional edge function so paid keys stay off the page |
+| `audio/` | Optional bed and jingle |
+| `netlify.toml` | Static publish of this folder on Netlify |
+| `START_HERE.md` | Short go-live checklist |
+| `PRESENTER_NOTES.md` | Pitch script and Q&A |
+| `DECISIONS.md` | Why the show is built this way |
+| `TEST_REPORT.md` | Automated checks from the hackathon build |
+| `SETUP_SUPABASE.md`, `DEPLOY.md` | Longer setup notes |
+
+Everyone, every alert, and every number in the demo is fictional. The show does not give medical advice. Fever, chills, or trouble breathing shows a card to call the care team or 000. The doctor summary is labelled as not a diagnosis.

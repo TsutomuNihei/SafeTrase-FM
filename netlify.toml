@@ -1,0 +1,4 @@
+# Static site. Netlify publishes this folder as-is.
+[build]
+  publish = "."
+  command = ""
